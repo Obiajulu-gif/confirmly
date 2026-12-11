@@ -491,6 +491,43 @@ export default async function LandingPage() {
           </div>
         </section>
 
+        {/* ------------------------------------------------ customization */}
+        <section id="customization" className="py-24 bg-white border-t border-gray-200">
+          <div className="mx-auto w-full max-w-5xl px-4 sm:px-6 lg:px-8">
+            <Reveal>
+              <div data-scroll="rise" className="rounded-3xl border border-gray-200 bg-[#f8faf9] px-6 py-14 text-center shadow-sm sm:px-12">
+                <span className="rounded-full bg-[#17c19a]/10 px-4 py-1.5 text-xs font-bold uppercase tracking-wider text-[#17c19a]">
+                  Customization
+                </span>
+                <h2 className="mx-auto mt-4 max-w-2xl text-3xl font-extrabold tracking-tight text-[#111827] sm:text-5xl">
+                  We build Confirmly around your business.
+                </h2>
+                <p className="mx-auto mt-5 max-w-2xl text-base leading-relaxed text-gray-600 sm:text-lg">
+                  Beyond the standard flow, we tailor Confirmly to how you sell — custom catalogue logic,
+                  delivery rules, branded receipts, dashboards and integrations. Tell us what your business
+                  needs and we&apos;ll build it.
+                </p>
+                <div className="mt-9 flex flex-col items-center justify-center gap-4 sm:flex-row">
+                  <a
+                    href="https://wa.me/2347044860938?text=Hi%20Confirmly%2C%20I%27d%20like%20customization%20for%20my%20business"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center justify-center rounded-full bg-[#17c19a] px-8 py-4 text-base font-bold text-white shadow-xl transition hover:bg-[#0fa17f] active:scale-95"
+                  >
+                    Request Customization
+                  </a>
+                  <Link
+                    href="/signup"
+                    className="inline-flex items-center justify-center rounded-full border-2 border-gray-200 bg-white px-8 py-4 text-base font-semibold text-[#111827] transition hover:border-[#17c19a]/40 active:scale-95"
+                  >
+                    Create Business Account
+                  </Link>
+                </div>
+              </div>
+            </Reveal>
+          </div>
+        </section>
+
         {/* ------------------------------------- store showcase (curved wall) */}
         <StoreShowcase stores={stores} />
 
