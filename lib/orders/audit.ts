@@ -11,6 +11,7 @@ export const AUDIT = {
   CUSTOMER_CONFIRMED: "Customer confirmed",
   ORDER_CANCELLED: "Order cancelled",
   MONNIFY_INVOICE_CREATED: "Monnify invoice created",
+  KORA_CHECKOUT_CREATED: "Kora checkout created",
   PAYMENT_LINK_SENT: "Payment link sent",
   WEBHOOK_RECEIVED: "Webhook received",
   TRANSACTION_VERIFIED: "Transaction verified",

@@ -2,7 +2,8 @@ import { redirect } from "next/navigation";
 import { Landmark } from "lucide-react";
 import { getMerchantSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
-import { getBanks, type Bank } from "@/lib/monnify/banks";
+import { getSettlementBanks } from "@/lib/payments/gateway";
+import type { Bank } from "@/lib/payments/types";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { ReplaceAccountForm } from "./replace-form";
 
@@ -43,7 +44,7 @@ export default async function SettlementPage() {
 
   let banks = FALLBACK_BANKS;
   try {
-    banks = await getBanks();
+    banks = await getSettlementBanks();
   } catch {
     banks = FALLBACK_BANKS;
   }

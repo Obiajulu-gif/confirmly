@@ -104,6 +104,21 @@ const envSchema = z.object({
     .default("false"),
   MONNIFY_PLATFORM_FEE_PERCENT: z.coerce.number().min(0).max(50).default(0),
 
+  /** Which provider NEW checkouts use. Existing payments keep their own. */
+  PAYMENT_PROVIDER: z.enum(["MONNIFY", "KORA"]).default("MONNIFY"),
+  /** Kora: one host for test and live — the key decides the mode. */
+  KORA_BASE_URL: z.string().url().default("https://api.korapay.com"),
+  KORA_SECRET_KEY: z.string().min(1).optional(),
+  KORA_PUBLIC_KEY: z.string().min(1).optional(),
+  /** Only for the direct card API / encrypted payouts — not used by hosted checkout. */
+  KORA_ENCRYPTION_KEY: z.string().min(1).optional(),
+  /**
+   * Kora requires a valid customer email. For WhatsApp customers without
+   * one we use `<waId>@<this domain>` — use a domain Confirmly owns, since
+   * Kora may email receipts to it. Falls back to the EMAIL_FROM domain.
+   */
+  PAYMENT_FALLBACK_EMAIL_DOMAIN: z.string().min(3).optional(),
+
   DEMO_MODE: z
     .string()
     .transform((value) => value === "true" || value === "1")
@@ -217,7 +232,13 @@ export function requireEnv<K extends keyof Env>(
   return current as { [P in K]-?: NonNullable<Env[P]> } & Env;
 }
 
-export type IntegrationName = "database" | "whatsapp" | "nvidia" | "monnify" | "email";
+export type IntegrationName =
+  | "database"
+  | "whatsapp"
+  | "nvidia"
+  | "monnify"
+  | "kora"
+  | "email";
 
 const INTEGRATION_KEYS: Record<IntegrationName, (keyof Env)[]> = {
   database: ["DATABASE_URL"],
@@ -229,6 +250,7 @@ const INTEGRATION_KEYS: Record<IntegrationName, (keyof Env)[]> = {
   ],
   nvidia: ["NVIDIA_API_KEY"],
   monnify: ["MONNIFY_API_KEY", "MONNIFY_SECRET_KEY", "MONNIFY_CONTRACT_CODE"],
+  kora: ["KORA_SECRET_KEY", "KORA_PUBLIC_KEY"],
   email: ["RESEND_API_KEY", "EMAIL_FROM"],
 };
 

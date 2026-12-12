@@ -9,6 +9,11 @@ import {
   MonnifyError,
 } from "@/lib/monnify/auth";
 import type { IncomeSplit } from "@/lib/monnify/checkout";
+import type {
+  CheckoutRequest,
+  CreatedPayment,
+  VerifiedTransaction,
+} from "@/lib/payments/types";
 
 export { getAccessToken, clearTokenCache, MonnifyError };
 
@@ -20,26 +25,9 @@ export { getAccessToken, clearTokenCache, MonnifyError };
 
 // --- Payment creation ---------------------------------------------------------
 
-export interface CreatedPayment {
-  mode: "invoice" | "transaction";
-  checkoutUrl: string | null;
-  transactionReference: string | null;
-  virtualAccount: {
-    accountNumber?: string;
-    accountName?: string;
-    bankName?: string;
-    expiresOn?: string;
-  } | null;
-  sanitizedResponse: Record<string, unknown>;
-}
+export type { CreatedPayment, VerifiedTransaction };
 
-export interface CreatePaymentInput {
-  invoiceReference: string;
-  amountKobo: number;
-  customerName: string;
-  customerEmail: string;
-  description: string;
-  redirectUrl: string;
+export interface CreatePaymentInput extends CheckoutRequest {
   /** Merchant routing — validated upstream, totals exactly 100. */
   incomeSplitConfig?: IncomeSplit[];
 }
@@ -157,18 +145,6 @@ export async function createPayment(
 }
 
 // --- Verification ---------------------------------------------------------------
-
-export interface VerifiedTransaction {
-  paymentStatus: string;
-  amountPaidNaira: number;
-  totalPayableNaira: number;
-  currencyCode: string | null;
-  paymentMethod: string | null;
-  transactionReference: string | null;
-  paymentReference: string | null;
-  paidOn: string | null;
-  sanitizedResponse: Record<string, unknown>;
-}
 
 interface TransactionStatusBody {
   paymentStatus?: string;

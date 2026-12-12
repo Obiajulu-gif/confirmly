@@ -3,6 +3,7 @@ import { createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
 import { registerMonnifyEvent } from "@/lib/payments/webhook";
+import { registerKoraEvent } from "@/lib/payments/kora-webhook";
 
 /**
  * Webhook route-level tests: signature enforcement (401s) and duplicate
@@ -158,5 +159,35 @@ describe("Monnify webhook route", () => {
       where: { providerEventKey: `monnify:SUCCESSFUL_TRANSACTION:${reference}` },
     });
     expect(rows).toHaveLength(1);
+  });
+});
+
+describe("Kora webhook events", () => {
+  it("duplicate events are stored once and flagged as duplicates", async () => {
+    const reference = `KORA-DUP-${Date.now()}`;
+    const body = JSON.stringify({
+      event: "charge.success",
+      data: { reference, status: "success", amount: 100, currency: "NGN" },
+    });
+    createdKeys.push(`kora:charge.success:${reference}`);
+
+    const first = await registerKoraEvent(body);
+    const second = await registerKoraEvent(body);
+    expect(first.accepted).toBe(true);
+    expect(first.duplicate).toBe(false);
+    expect(second.duplicate).toBe(true);
+
+    const rows = await prisma.webhookEvent.findMany({
+      where: { providerEventKey: first.eventKey! },
+    });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.provider).toBe("KORA");
+  });
+
+  it("rejects payloads without a reference", async () => {
+    const outcome = await registerKoraEvent(
+      JSON.stringify({ event: "charge.success", data: { status: "success" } })
+    );
+    expect(outcome.accepted).toBe(false);
   });
 });

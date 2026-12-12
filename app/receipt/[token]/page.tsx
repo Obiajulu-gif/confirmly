@@ -1,3 +1,4 @@
+import { gatewayName } from "@/lib/payments/types";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
@@ -92,7 +93,7 @@ export default async function ReceiptPage({
                 Payment method
               </p>
               <p className="font-semibold text-ink-900">
-                {order.payment?.method ?? "—"}
+                {order.payment?.method?.replace(/_/g, " ").toUpperCase() ?? "—"}
               </p>
             </div>
             <div>
@@ -196,7 +197,7 @@ export default async function ReceiptPage({
         </Link>
         <p className="text-center text-xs text-ink-500">
           Issued {new Date(receipt.issuedAt).toLocaleString("en-NG")} · Payments
-          verified by Monnify
+          verified by {gatewayName(order.payment?.provider)}
         </p>
       </div>
     </div>

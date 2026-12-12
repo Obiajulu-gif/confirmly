@@ -1,3 +1,4 @@
+import { customerPaysFee, gatewayName } from "@/lib/payments/types";
 import { formatNaira } from "@/lib/money";
 
 /**
@@ -65,17 +66,22 @@ export function buildOrderSummaryText(input: SummaryInput): string {
 export function buildPaymentLinkText(
   totalKobo: number,
   reference: string,
-  checkoutUrl: string
+  checkoutUrl: string,
+  provider?: string | null
 ): string {
+  const gateway = gatewayName(provider);
   return [
     `✅ Order *${reference}* is confirmed!`,
     "",
     `💰 Total due: *${formatNaira(totalKobo)}*`,
+    ...(customerPaysFee(provider)
+      ? ["_A small payment processing fee is added at checkout._"]
+      : []),
     "",
-    "🔐 Pay securely with Monnify:",
+    `🔐 Pay securely with ${gateway}:`,
     checkoutUrl,
     "",
-    "_We verify every payment automatically with Monnify — no screenshots needed. Your receipt lands here the moment it's confirmed._",
+    `_We verify every payment automatically with ${gateway} — no screenshots needed. Your receipt lands here the moment it's confirmed._`,
   ].join("\n");
 }
 
@@ -91,7 +97,7 @@ export function buildReceiptText(receiptUrl: string, reference: string): string 
 }
 
 export const SCREENSHOT_POLICY_TEXT = [
-  "🛡️ Quick heads-up: we don't accept screenshots or payment claims — every payment is verified *directly with Monnify*, automatically.",
+  "🛡️ Quick heads-up: we don't accept screenshots or payment claims — every payment is verified *directly with our payment provider*, automatically.",
   "",
   "Checking your payment status now…",
 ].join("\n");

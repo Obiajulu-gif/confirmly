@@ -3,7 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { webhookEventKey } from "@/lib/references";
-import { verifyTransaction } from "@/lib/monnify/client";
+import { verifyWithGateway } from "@/lib/payments/gateway";
 import {
   applyVerifiedTransaction,
   sendPaidNotification,
@@ -179,13 +179,14 @@ export async function processMonnifyEvent(eventKey: string): Promise<void> {
       metadata: { eventType: event.eventType },
     });
 
-    // Authoritative verification — never trust the webhook body.
-    const reference =
-      payment.transactionReference ?? payload.transactionReference;
-    if (!reference) {
-      throw new Error("no transaction reference available for verification");
-    }
-    const verified = await verifyTransaction(reference);
+    // Authoritative verification — never trust the webhook body. Uses the
+    // provider that created the payment.
+    const verified = await verifyWithGateway({
+      provider: payment.provider,
+      transactionReference:
+        payment.transactionReference ?? payload.transactionReference ?? null,
+      invoiceReference: payment.invoiceReference,
+    });
     const result = await applyVerifiedTransaction(payment.id, verified);
     await sendPaidNotification(result);
 

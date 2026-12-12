@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
+import { gatewayName, isGateway } from "@/lib/payments/types";
 
 export function OrderActions({
   orderId,
@@ -60,7 +61,7 @@ export function OrderActions({
   }
 
   const canVerify =
-    paymentId !== null && provider === "MONNIFY" && paymentState !== null;
+    paymentId !== null && isGateway(provider) && paymentState !== null;
   const canReinvoice = !["PAID", "COMPLETED", "CANCELLED"].includes(orderState);
 
   return (
@@ -111,7 +112,7 @@ export function OrderActions({
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
-                  call(`/api/payments/${paymentId}/verify`, "Verify with Monnify")
+                  call(`/api/payments/${paymentId}/verify`, `Verify with ${gatewayName(provider)}`)
                 }
               >
                 Verify payment now

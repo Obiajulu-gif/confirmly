@@ -1,10 +1,9 @@
 import "server-only";
 import { authedRequest } from "@/lib/monnify/auth";
 
-export interface Bank {
-  name: string;
-  code: string;
-}
+import type { Bank } from "@/lib/payments/types";
+
+export type { Bank };
 
 let cachedBanks: { banks: Bank[]; expiresAt: number } | null = null;
 

@@ -132,7 +132,7 @@ export async function buildReceiptDataFromOrder(
     variant: it.variantSnapshot,
   }));
 
-  const paymentMethod = order.payment?.method?.toUpperCase() || "CARD";
+  const paymentMethod = order.payment?.method?.replace(/_/g, " ").toUpperCase() || "CARD";
   const settlementStatus =
     order.payment?.settlement?.state === "SETTLED"
       ? "SETTLED"

@@ -10,7 +10,8 @@ import {
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
-import { getBanks, type Bank } from "@/lib/monnify/banks";
+import { getSettlementBanks } from "@/lib/payments/gateway";
+import type { Bank } from "@/lib/payments/types";
 import { ConfirmlyLogo } from "@/components/logo";
 import { logoutAction } from "@/app/(auth)/login/actions";
 import { BusinessForm, SettlementForm } from "./wizard-forms";
@@ -80,7 +81,7 @@ export default async function OnboardingPage() {
   let banks = FALLBACK_BANKS;
   if (step === 1) {
     try {
-      banks = await getBanks();
+      banks = await getSettlementBanks();
     } catch {
       banks = FALLBACK_BANKS;
     }

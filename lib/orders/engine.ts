@@ -1,3 +1,4 @@
+import { gatewayName, isGateway } from "@/lib/payments/types";
 import "server-only";
 import { randomBytes } from "node:crypto";
 import type { IssueCategory } from "@prisma/client";
@@ -1745,7 +1746,8 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
     let text = buildPaymentLinkText(
       order.totalKobo,
       order.reference,
-      checkoutUrl ?? `${process.env.APP_URL ?? ""}/pay/${order.reference}`
+      checkoutUrl ?? `${process.env.APP_URL ?? ""}/pay/${order.reference}`,
+      payment.provider
     );
     const va = virtualAccount as {
       accountNumber?: string;
@@ -1798,7 +1800,7 @@ async function retryPayment(ctx: EngineContext, orderId: string): Promise<void> 
     return;
   }
   try {
-    const { checkoutUrl } = await createPaymentForOrder(order.id);
+    const { payment, checkoutUrl } = await createPaymentForOrder(order.id);
     await sendToCustomer({
       merchantId: ctx.merchantId,
       customer: ctx.customer,
@@ -1807,7 +1809,8 @@ async function retryPayment(ctx: EngineContext, orderId: string): Promise<void> 
       text: buildPaymentLinkText(
         order.totalKobo,
         order.reference,
-        checkoutUrl ?? ""
+        checkoutUrl ?? "",
+        payment.provider
       ),
     });
   } catch {
@@ -1842,8 +1845,9 @@ async function checkPaymentStatus(ctx: EngineContext): Promise<void> {
     return;
   }
 
-  // Verify with Monnify right now — never trust claims.
-  if (order.payment.provider === "MONNIFY") {
+  // Verify with the provider right now — never trust claims.
+  if (isGateway(order.payment.provider)) {
+    const gateway = gatewayName(order.payment.provider);
     try {
       const result = await verifyAndApplyPayment(order.payment.id);
       if (result.transitionedToPaid) {
@@ -1852,9 +1856,9 @@ async function checkPaymentStatus(ctx: EngineContext): Promise<void> {
       }
       if (result.paymentState === "PAID") return; // already handled
       const friendly: Record<string, string> = {
-        PENDING: `I checked with Monnify just now — payment for ${order.reference} hasn't arrived yet. Bank transfers can take a few minutes; I'll confirm automatically the moment it lands.`,
-        PARTIALLY_PAID: `Monnify shows a partial payment for ${order.reference}. The merchant will review it and follow up with you.`,
-        OVERPAID: `Monnify shows an overpayment for ${order.reference}. The merchant will review it and follow up with you.`,
+        PENDING: `I checked with ${gateway} just now — payment for ${order.reference} hasn't arrived yet. Bank transfers can take a few minutes; I'll confirm automatically the moment it lands.`,
+        PARTIALLY_PAID: `${gateway} shows a partial payment for ${order.reference}. The merchant will review it and follow up with you.`,
+        OVERPAID: `${gateway} shows an overpayment for ${order.reference}. The merchant will review it and follow up with you.`,
         FAILED: `The last payment attempt for ${order.reference} failed. Reply "retry" or tap the button below for a fresh payment link.`,
         EXPIRED: `The payment link for ${order.reference} expired. I can send a fresh one.`,
         REVERSED: `The payment for ${order.reference} was reversed. The merchant will follow up.`,

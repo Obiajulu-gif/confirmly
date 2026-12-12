@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/db";
 import { rateLimit } from "@/lib/rate-limit";
+import { isGateway } from "@/lib/payments/types";
 import {
   sendPaidNotification,
   verifyAndApplyPayment,
@@ -31,7 +32,7 @@ export async function refreshPaymentStatusAction(
   });
   if (
     order?.payment &&
-    order.payment.provider === "MONNIFY" &&
+    isGateway(order.payment.provider) &&
     order.payment.state !== "PAID"
   ) {
     try {

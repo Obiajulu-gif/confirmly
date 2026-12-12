@@ -2,8 +2,11 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { encryptString, maskAccountNumber } from "@/lib/crypto";
 import { recordAudit } from "@/lib/orders/audit";
-import { validateBankAccount } from "@/lib/monnify/account-validation";
-import { ensureSubaccount } from "@/lib/monnify/subaccounts";
+import { ensureSubaccount, type SubaccountResult } from "@/lib/monnify/subaccounts";
+import {
+  activeGateway,
+  validateSettlementAccount as resolveAccountWithProvider,
+} from "@/lib/payments/gateway";
 
 /** Business registration + settlement-account lifecycle. */
 
@@ -100,7 +103,7 @@ export async function validateSettlementAccount(
   accountNumber: string,
   bankCode: string
 ): Promise<SettlementValidation> {
-  const result = await validateBankAccount(accountNumber, bankCode);
+  const result = await resolveAccountWithProvider(accountNumber, bankCode);
   if (result.status === "VALIDATED") {
     return { status: "VALIDATED", accountName: result.accountName };
   }
@@ -143,12 +146,24 @@ export async function saveSettlementAccount(input: {
     data: { active: false, subaccountStatus: "REPLACED" },
   });
 
-  const sub = await ensureSubaccount({
-    bankCode: input.bankCode,
-    accountNumber: digits,
-    email: merchant.supportEmail ?? merchant.email,
-    splitPercentage: 100,
-  });
+  // Monnify: a per-merchant subaccount routes settlement to the merchant.
+  // Kora: no subaccount — payments settle to the Confirmly balance and are
+  // paid out to this (name-resolved) account on withdrawal, so the profile is
+  // ready as soon as the account name has been resolved.
+  const sub: SubaccountResult =
+    activeGateway() === "KORA"
+      ? input.resolvedAccountName
+        ? { status: "ACTIVE", subAccountCode: "" }
+        : {
+            status: "FAILED",
+            message: "The account name must be resolved before it can receive payouts.",
+          }
+      : await ensureSubaccount({
+          bankCode: input.bankCode,
+          accountNumber: digits,
+          email: merchant.supportEmail ?? merchant.email,
+          splitPercentage: 100,
+        });
 
   const profile = await prisma.merchantPaymentProfile.create({
     data: {
@@ -162,7 +177,8 @@ export async function saveSettlementAccount(input: {
         ? "VALIDATED"
         : "PENDING_VALIDATION",
       lastValidatedAt: input.resolvedAccountName ? new Date() : null,
-      subAccountCode: sub.status === "ACTIVE" ? sub.subAccountCode : null,
+      subAccountCode:
+        sub.status === "ACTIVE" && sub.subAccountCode ? sub.subAccountCode : null,
       subaccountStatus: sub.status,
       splitPercentage: 100,
       // Active (checkout-ready) only after a successful subaccount creation.

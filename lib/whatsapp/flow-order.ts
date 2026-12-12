@@ -7,6 +7,7 @@ import { calculateOrderTotal } from "@/lib/money";
 import { generateOrderReference } from "@/lib/references";
 import { createPaymentForOrder } from "@/lib/payments/service";
 import { buildPaymentLinkText } from "@/lib/orders/summary";
+import { activeGateway } from "@/lib/payments/gateway";
 import { sendToCustomer } from "@/lib/orders/outbound";
 import { AUDIT, recordAudit } from "@/lib/orders/audit";
 import { readFlowState, updateFlowSession } from "@/lib/whatsapp/flow-session";
@@ -137,8 +138,10 @@ export async function finalizeFlowOrder(
   const fallbackUrl = `${env().APP_URL.replace(/\/$/, "")}/pay/${order.reference}`;
   let checkoutUrl = fallbackUrl;
   let virtualAccount: FlowOrderResult["virtualAccount"] = null;
+  let provider: string = activeGateway();
   try {
     const result = await createPaymentForOrder(order.id);
+    provider = result.payment.provider;
     checkoutUrl = result.checkoutUrl ?? fallbackUrl;
     virtualAccount = (result.virtualAccount as FlowOrderResult["virtualAccount"]) ?? null;
     await recordAudit({
@@ -161,7 +164,7 @@ export async function finalizeFlowOrder(
   }
 
   // Durable chat backup of the payment link.
-  let text = buildPaymentLinkText(order.totalKobo, order.reference, checkoutUrl);
+  let text = buildPaymentLinkText(order.totalKobo, order.reference, checkoutUrl, provider);
   if (virtualAccount?.accountNumber && virtualAccount.bankName) {
     text += `\n\nOr transfer directly to:\n${virtualAccount.bankName}\n${virtualAccount.accountNumber}\n${virtualAccount.accountName ?? ""}`.trimEnd();
   }

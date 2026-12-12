@@ -6,6 +6,7 @@ import {
   MonnifyError,
 } from "@/lib/monnify/auth";
 import { logger } from "@/lib/logger";
+import type { AccountValidationResult } from "@/lib/payments/types";
 
 /**
  * Bank-account name enquiry. The resolved account name comes from Monnify —
@@ -17,11 +18,7 @@ const inputSchema = z.object({
   bankCode: z.string().regex(/^\d{3,6}$/, "invalid bank code"),
 });
 
-export type AccountValidationResult =
-  | { status: "VALIDATED"; accountName: string }
-  | { status: "INVALID_ACCOUNT"; message: string }
-  | { status: "FEATURE_UNAVAILABLE"; message: string }
-  | { status: "PROVIDER_ERROR"; message: string };
+export type { AccountValidationResult };
 
 interface EnquiryBody {
   accountNumber?: string;

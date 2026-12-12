@@ -108,6 +108,7 @@ enum FulfilmentStatus {
 
 enum PaymentProvider {
   MONNIFY
+  KORA
   DEMO
 }
 
@@ -125,6 +126,7 @@ enum PaymentState {
 enum WebhookProvider {
   WHATSAPP
   MONNIFY
+  KORA
 }
 
 enum WebhookEventState {

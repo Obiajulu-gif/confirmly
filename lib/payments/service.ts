@@ -4,12 +4,9 @@ import { env, isDemoMode } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { nairaAmountToKobo } from "@/lib/money";
 import { generateInvoiceReference } from "@/lib/references";
-import {
-  createPayment as monnifyCreatePayment,
-  verifyTransaction,
-  queryTransactionByPaymentReference,
-  type VerifiedTransaction,
-} from "@/lib/monnify/client";
+import { createPayment as monnifyCreatePayment } from "@/lib/monnify/client";
+import { activeGateway, verifyWithGateway } from "@/lib/payments/gateway";
+import type { VerifiedTransaction } from "@/lib/payments/types";
 import { buildIncomeSplitConfig, type IncomeSplit } from "@/lib/monnify/checkout";
 import { AUDIT, recordAudit } from "@/lib/orders/audit";
 import { issueReceipt, receiptUrl } from "@/lib/receipts";
@@ -18,8 +15,9 @@ import type { Payment, PaymentState, Prisma } from "@prisma/client";
 /**
  * The ONLY code path that can mark an order PAID is
  * `applyVerifiedTransaction`, and it exclusively consumes a transaction that
- * was verified server-to-server with Monnify. Webhook payloads, browser
- * redirects, screenshots and success pages never change payment state.
+ * was verified server-to-server with the payment provider (Monnify or Kora).
+ * Webhook payloads, browser redirects, screenshots and success pages never
+ * change payment state.
  */
 
 // --- Payment creation -----------------------------------------------------------
@@ -74,6 +72,62 @@ export async function createPaymentForOrder(orderId: string): Promise<{
     return { payment, checkoutUrl: payment.checkoutUrl, virtualAccount: null };
   }
 
+  const customerName = order.customer.name ?? "WhatsApp Customer";
+  const customerEmail =
+    order.customer.email ?? `${order.customer.waId}@customers.confirmly.local`;
+  const description = `Order ${order.reference} — ${order.merchant.name}`;
+  const redirectUrl = `${env().APP_URL}/pay/${order.reference}`;
+
+  if (activeGateway() === "KORA") {
+    // Kora: funds settle to the Confirmly Kora balance; the verified payment
+    // is credited to the merchant's wallet ledger and paid out on withdrawal.
+    // No per-merchant split is attached (Kora split recipients are
+    // dashboard-only).
+    const { initializeCharge, fallbackCustomerEmail } = await import("@/lib/kora/client");
+    const emailFromDomain = env().EMAIL_FROM?.match(/@([^>\s]+)/)?.[1];
+    const created = await initializeCharge({
+      invoiceReference,
+      amountKobo: order.totalKobo,
+      customerName,
+      // Kora rejects our internal `.local` placeholder address.
+      customerEmail:
+        order.customer.email ??
+        fallbackCustomerEmail(
+          order.customer.waId,
+          env().PAYMENT_FALLBACK_EMAIL_DOMAIN ?? emailFromDomain
+        ),
+      description,
+      redirectUrl,
+      notificationUrl: `${env().APP_URL}/api/webhooks/kora`,
+    });
+    const payment = await upsertPaymentRow(order.id, {
+      provider: "KORA",
+      state: "PENDING",
+      invoiceReference,
+      attempt,
+      expectedAmountKobo: order.totalKobo,
+      checkoutUrl: created.checkoutUrl,
+      sanitizedResponse: created.sanitizedResponse as Prisma.InputJsonValue,
+    });
+    await prisma.order.update({
+      where: { id: order.id },
+      data: { state: "PAYMENT_PENDING" },
+    });
+    await recordAudit({
+      merchantId: order.merchantId,
+      orderId: order.id,
+      conversationId: order.conversationId,
+      event: AUDIT.KORA_CHECKOUT_CREATED,
+      actor: "SYSTEM",
+      metadata: { invoiceReference, attempt },
+    });
+    // Customers get OUR pay page, not Kora's URL: reopening a paid Kora
+    // checkout is a dead end ("Payment has already been completed"), while the
+    // pay page shows PAID with the receipt. Its Pay button uses the Kora URL
+    // stored on the payment.
+    return { payment, checkoutUrl: redirectUrl, virtualAccount: null };
+  }
+
   // Merchant routing decision — the subaccount code is loaded from the
   // ORDER-OWNED merchant's payment profile, never from any client input.
   const profile = await prisma.merchantPaymentProfile.findFirst({
@@ -104,10 +158,10 @@ export async function createPaymentForOrder(orderId: string): Promise<{
   const created = await monnifyCreatePayment({
     invoiceReference,
     amountKobo: order.totalKobo,
-    customerName: order.customer.name ?? "WhatsApp Customer",
-    customerEmail: order.customer.email ?? `${order.customer.waId}@customers.confirmly.local`,
-    description: `Order ${order.reference} — ${order.merchant.name}`,
-    redirectUrl: `${env().APP_URL}/pay/${order.reference}`,
+    customerName,
+    customerEmail,
+    description,
+    redirectUrl,
     incomeSplitConfig,
   });
 
@@ -151,7 +205,7 @@ export async function createPaymentForOrder(orderId: string): Promise<{
 async function upsertPaymentRow(
   orderId: string,
   data: {
-    provider: "MONNIFY" | "DEMO";
+    provider: "MONNIFY" | "KORA" | "DEMO";
     state: PaymentState;
     invoiceReference: string;
     attempt: number;
@@ -243,7 +297,7 @@ function mapProviderStatus(
 }
 
 /**
- * Applies a server-verified Monnify transaction to a payment + order in one
+ * Applies a server-verified provider transaction to a payment + order in one
  * database transaction. Idempotent: re-applying the same verified state is a
  * no-op and never duplicates receipts.
  */
@@ -325,9 +379,14 @@ export async function applyVerifiedTransaction(
           feeKobo: 0,
           netAmountKobo: paidKobo || payment.expectedAmountKobo,
           state: "PENDING",
-          destinationMasked: payment.routedToPlatform
-            ? "platform account"
-            : (activeProfile?.accountNumberMasked ?? null),
+          // Kora: money lands in the Confirmly balance and reaches the
+          // merchant through a wallet withdrawal (payout).
+          destinationMasked:
+            payment.provider === "KORA"
+              ? "Confirmly wallet (paid out on withdrawal)"
+              : payment.routedToPlatform
+                ? "platform account"
+                : (activeProfile?.accountNumberMasked ?? null),
         },
       });
       await recordAudit({
@@ -424,7 +483,7 @@ export async function applyVerifiedTransaction(
 
 // --- Verification entry points --------------------------------------------------
 
-/** Verifies one payment against Monnify and applies the result. */
+/** Verifies one payment with the provider that created it and applies the result. */
 export async function verifyAndApplyPayment(
   paymentId: string
 ): Promise<ApplyResult> {
@@ -432,11 +491,9 @@ export async function verifyAndApplyPayment(
     where: { id: paymentId },
   });
   if (payment.provider === "DEMO") {
-    throw new Error("demo payments cannot be verified against Monnify");
+    throw new Error("demo payments cannot be verified with a provider");
   }
-  const verified = payment.transactionReference
-    ? await verifyTransaction(payment.transactionReference)
-    : await queryTransactionByPaymentReference(payment.invoiceReference);
+  const verified = await verifyWithGateway(payment);
   return applyVerifiedTransaction(payment.id, verified);
 }
 
@@ -499,7 +556,7 @@ export async function sendPaidNotification(result: ApplyResult) {
 
 /**
  * Safety net for missed webhooks: re-verifies stale PENDING/CREATED payments
- * directly with Monnify.
+ * directly with their provider (Monnify or Kora).
  */
 export async function reconcilePendingPayments(olderThanMinutes = 5): Promise<{
   checked: number;
@@ -508,7 +565,7 @@ export async function reconcilePendingPayments(olderThanMinutes = 5): Promise<{
   const cutoff = new Date(Date.now() - olderThanMinutes * 60_000);
   const stale = await prisma.payment.findMany({
     where: {
-      provider: "MONNIFY",
+      provider: { in: ["MONNIFY", "KORA"] },
       state: { in: ["CREATED", "PENDING"] },
       updatedAt: { lt: cutoff },
     },

@@ -45,7 +45,12 @@ export async function POST(
           customer: order.customer,
           conversationId: order.conversationId,
           kind: "text",
-          text: buildPaymentLinkText(order.totalKobo, order.reference, checkoutUrl),
+          text: buildPaymentLinkText(
+            order.totalKobo,
+            order.reference,
+            checkoutUrl,
+            payment.provider
+          ),
         });
         await recordAudit({
           merchantId: order.merchantId,
