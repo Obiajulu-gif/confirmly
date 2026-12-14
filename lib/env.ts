@@ -25,6 +25,13 @@ const envSchema = z.object({
   WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().min(1).optional(),
   WHATSAPP_APP_SECRET: z.string().min(1).optional(),
   WHATSAPP_VERIFY_TOKEN: z.string().min(8).optional(),
+  /** Meta app id (public). Used server-side to exchange an Embedded Signup
+   *  code for a business token. Mirror to NEXT_PUBLIC_WHATSAPP_APP_ID for the
+   *  client FB.login call. */
+  WHATSAPP_APP_ID: z.string().min(1).optional(),
+  /** WhatsApp Embedded Signup configuration id. Mirror to
+   *  NEXT_PUBLIC_WHATSAPP_ES_CONFIG_ID for the client. */
+  WHATSAPP_ES_CONFIG_ID: z.string().min(1).optional(),
   WHATSAPP_GRAPH_VERSION: z
     .string()
     .regex(/^v\d+\.\d+$/)
