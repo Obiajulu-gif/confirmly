@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 const UPDATED = "14 December 2026";
-const SUPPORT_EMAIL = "support@confirmliy.com";
+const SUPPORT_EMAIL = "confirmlylimited@gmail.com";
 const WHATSAPP = "+234 704 486 0938";
 
 export default function PrivacyPage() {
