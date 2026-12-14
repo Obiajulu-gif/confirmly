@@ -13,6 +13,8 @@ import {
 import { preprocessCommerceMessage } from "@/lib/whatsapp/commerce-menu";
 import { processInboundMessage } from "@/lib/orders/engine";
 import { sendTypingIndicator } from "@/lib/whatsapp/client";
+import { resolveWaCredsByPhoneNumberId } from "@/lib/whatsapp/credentials";
+import { runWithWaCreds } from "@/lib/whatsapp/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,12 +71,16 @@ export async function POST(request: NextRequest) {
 
   const webhook = parseWebhookPayload(parsed.data);
 
+  // Multi-tenant routing: a business on its own number is matched by
+  // phone_number_id; otherwise the shared Confirmly number handles it (store
+  // codes). A number we don't recognise at all is ignored.
+  const bizCreds = await resolveWaCredsByPhoneNumberId(webhook.phoneNumberId);
   const configuredPhoneId = env().WHATSAPP_PHONE_NUMBER_ID;
-  if (
-    webhook.phoneNumberId &&
-    configuredPhoneId &&
-    webhook.phoneNumberId !== configuredPhoneId
-  ) {
+  const isSharedNumber =
+    !webhook.phoneNumberId ||
+    !configuredPhoneId ||
+    webhook.phoneNumberId === configuredPhoneId;
+  if (!bizCreds && !isSharedNumber) {
     logger.warn("whatsapp webhook for unknown phone_number_id ignored");
     return NextResponse.json({ received: true });
   }
@@ -104,7 +110,12 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  defer(async () => {
+  // Bind the owning business's sender for all replies; shared number uses env.
+  const withSender = <T,>(fn: () => T): T =>
+    bizCreds ? runWithWaCreds(bizCreds, fn) : fn();
+
+  defer(() =>
+    withSender(async () => {
     for (const message of webhook.messages) {
       if (!newMessageIds.has(message.providerMessageId)) continue;
       try {
@@ -172,7 +183,8 @@ export async function POST(request: NextRequest) {
         });
       }
     }
-  });
+    })
+  );
 
   return NextResponse.json({ received: true });
 }

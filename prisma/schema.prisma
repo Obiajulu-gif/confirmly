@@ -841,6 +841,23 @@ model Business {
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 
+  /**
+   * Own WhatsApp number (Tech Provider / Embedded Signup). When these are set
+   * the business sends and receives on its own number instead of the shared
+   * Confirmly number. All null = business stays on the shared number + store
+   * code (free tier). See lib/whatsapp/credentials.ts and context.ts.
+   */
+  wabaId             String? @unique
+  waPhoneNumberId    String? @unique
+  waDisplayNumber    String?
+  /** AES-256-GCM encrypted long-lived/system-user token (lib/crypto.ts). */
+  waAccessTokenEnc   String?
+  /** none | connecting | register_pending | connected | error */
+  waStatus           String  @default("none")
+  waConnectedAt      DateTime?
+  /** Provisioned-number provider when the business had no number of its own. */
+  waNumberProvider   String?
+
   memberships   BusinessMembership[]
   branches      Merchant[]
   invitations   BranchAgentInvitation[]
