@@ -32,6 +32,12 @@ const envSchema = z.object({
   /** WhatsApp Embedded Signup configuration id. Mirror to
    *  NEXT_PUBLIC_WHATSAPP_ES_CONFIG_ID for the client. */
   WHATSAPP_ES_CONFIG_ID: z.string().min(1).optional(),
+  /** QStash (Upstash) durable queue. When set, the webhook enqueues inbound
+   *  processing instead of running it inline via defer()/after(). All optional:
+   *  with none set, processing falls back to defer() (current behaviour). */
+  QSTASH_TOKEN: z.string().min(1).optional(),
+  QSTASH_CURRENT_SIGNING_KEY: z.string().min(1).optional(),
+  QSTASH_NEXT_SIGNING_KEY: z.string().min(1).optional(),
   WHATSAPP_GRAPH_VERSION: z
     .string()
     .regex(/^v\d+\.\d+$/)

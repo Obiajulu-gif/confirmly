@@ -1,0 +1,60 @@
+import "server-only";
+import { env, appUrl } from "@/lib/env";
+import { logger } from "@/lib/logger";
+
+/**
+ * Durable queue (Upstash QStash). The webhook acknowledges Meta fast, then the
+ * heavy work (NVIDIA parsing + several WhatsApp sends) runs in a separate
+ * worker invocation that QStash drives with retries and a dead-letter queue —
+ * so a serverless container recycling can no longer drop in-flight work (the
+ * failure mode of Next.js `after()`).
+ *
+ * Opt-in: with QSTASH_TOKEN unset, enqueue() returns false and the caller
+ * falls back to defer()/after() — current behaviour, no infra required.
+ */
+
+/**
+ * Publishes `rawBody` to the worker at `path`. Returns true when QStash
+ * accepted it; false when the queue is not configured or the publish failed,
+ * so the caller can fall back to inline processing.
+ */
+export async function enqueueToWorker(
+  path: string,
+  rawBody: string
+): Promise<boolean> {
+  const token = env().QSTASH_TOKEN;
+  if (!token) return false;
+
+  const origin = appUrl();
+  if (!origin || /localhost|127\.0\.0\.1/.test(origin)) return false; // QStash can't reach local
+
+  const destination = `${origin}${path}`;
+  try {
+    const res = await fetch(
+      `https://qstash.upstash.io/v2/publish/${encodeURIComponent(destination)}`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          "Content-Type": "application/json",
+          // QStash retries a non-2xx up to this many times before dead-lettering.
+          "Upstash-Retries": "3",
+        },
+        body: rawBody,
+        signal: AbortSignal.timeout(5_000),
+      }
+    );
+    if (!res.ok) {
+      logger.warn("qstash publish failed; falling back to inline", {
+        status: res.status,
+      });
+      return false;
+    }
+    return true;
+  } catch (err) {
+    logger.warn("qstash publish error; falling back to inline", {
+      reason: err instanceof Error ? err.message : "unknown",
+    });
+    return false;
+  }
+}

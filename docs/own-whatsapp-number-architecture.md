@@ -230,6 +230,39 @@ several WhatsApp sends) in Next.js `after()` (`lib/defer.ts`).
 
 ---
 
+## 7. Phase 2 scaling — built, opt-in
+
+The queue seam is now in the code and **off by default** (no infra required;
+the webhook keeps using `defer()`/`after()`).
+
+- `lib/queue.ts` — `enqueueToWorker(path, rawBody)`: publishes to QStash when
+  configured, else returns `false` so the caller falls back to inline.
+- `lib/whatsapp/process-event.ts` — `runWebhookProcessing(...)`, the processing
+  logic shared by the inline and queued paths (Humble Object: routes are thin,
+  the logic is one testable function).
+- `app/api/whatsapp/process/route.ts` — QStash worker. Verifies the QStash
+  signature, then **atomically claims** each message (`RECEIVED -> PROCESSING`)
+  so QStash's at-least-once delivery can't double-send to a customer.
+- `WebhookEventState` gains `PROCESSING` (migration
+  `20261214130000_webhook_event_processing_state`).
+
+### Turn the queue on
+1. Create an Upstash QStash project; copy `QSTASH_TOKEN`,
+   `QSTASH_CURRENT_SIGNING_KEY`, `QSTASH_NEXT_SIGNING_KEY`.
+2. Apply migrations: `npm run db:deploy` (adds the `PROCESSING` state).
+3. Set those three env vars in Vercel (production) and redeploy.
+
+The webhook then enqueues; the worker processes with retries + dead-letter.
+With the vars unset, behaviour is exactly as before.
+
+### Turn on DB connection pooling (ops, no code change)
+Serverless fan-out exhausts direct Postgres connections. Point `DATABASE_URL`
+at the provider's **pooled** endpoint (Neon/Supabase pooler, pgBouncer, or
+Prisma Accelerate) with `?pgbouncer=true&connection_limit=1`, and keep a direct
+URL only for migrations. No schema edit is shipped for this so the build can't
+break on a missing env; add Prisma `directUrl` at the same time you switch the
+pooled URL in.
+
 ## Sources
 
 - [Meta — registering phone numbers](https://developers.facebook.com/docs/whatsapp/solution-providers/phone-numbers/registering-phone-numbers/)
