@@ -65,6 +65,116 @@ export async function sendEmail(input: {
 const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/**
+ * Shared transactional-email shell: a heading, intro lines, one call-to-action
+ * button, and a footer note. Keeps every system email on-brand with no markup
+ * duplication.
+ */
+function actionEmail(input: {
+  heading: string;
+  intro: string[];
+  buttonLabel: string;
+  link: string;
+  footerNote: string;
+}): { html: string; text: string } {
+  const text = [
+    ...input.intro,
+    "",
+    `${input.buttonLabel}: ${input.link}`,
+    "",
+    input.footerNote,
+  ].join("\n");
+
+  const intro = input.intro
+    .map(
+      (p) =>
+        `<p style="margin:0 0 16px;font-size:15px;line-height:1.6;color:#374151">${escapeHtml(
+          p
+        )}</p>`
+    )
+    .join("");
+
+  const html = `<!doctype html>
+<html><body style="margin:0;background:#f8faf9;font-family:Arial,Helvetica,sans-serif;color:#111827">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="padding:32px 16px">
+    <tr><td align="center">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:520px;background:#ffffff;border:1px solid #e5e7eb;border-radius:16px;padding:32px">
+        <tr><td>
+          <p style="margin:0 0 20px;font-size:18px;font-weight:bold;color:#17c19a">Confirmly</p>
+          <h1 style="margin:0 0 12px;font-size:22px;line-height:1.3">${escapeHtml(
+            input.heading
+          )}</h1>
+          ${intro}
+          <p style="margin:24px 0">
+            <a href="${escapeHtml(
+              input.link
+            )}" style="display:inline-block;background:#17c19a;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 24px;border-radius:999px">${escapeHtml(
+              input.buttonLabel
+            )}</a>
+          </p>
+          <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#6b7280">
+            Or paste this link into your browser:<br>
+            <span style="word-break:break-all;color:#0d8067">${escapeHtml(
+              input.link
+            )}</span>
+          </p>
+          <p style="margin:16px 0 0;font-size:13px;line-height:1.6;color:#6b7280">${escapeHtml(
+            input.footerNote
+          )}</p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body></html>`;
+
+  return { html, text };
+}
+
+/** Password reset. The link carries the one-time token. */
+export function passwordResetEmail(input: {
+  link: string;
+  expiresAt: Date;
+}): { subject: string; html: string; text: string } {
+  const expires = input.expiresAt.toLocaleString("en-NG", {
+    dateStyle: "long",
+    timeStyle: "short",
+  });
+  const { html, text } = actionEmail({
+    heading: "Reset your password",
+    intro: [
+      "We received a request to reset your Confirmly password.",
+      "Click the button below to choose a new password.",
+    ],
+    buttonLabel: "Reset password",
+    link: input.link,
+    footerNote: `This link works once and expires on ${expires}. If you didn't request it, you can ignore this email.`,
+  });
+  return { subject: "Reset your Confirmly password", html, text };
+}
+
+/** Email-address verification sent on sign-up. */
+export function emailVerificationEmail(input: {
+  name: string;
+  link: string;
+  expiresAt: Date;
+}): { subject: string; html: string; text: string } {
+  const expires = input.expiresAt.toLocaleString("en-NG", {
+    dateStyle: "long",
+    timeStyle: "short",
+  });
+  const { html, text } = actionEmail({
+    heading: "Confirm your email",
+    intro: [
+      `Welcome to Confirmly${input.name ? `, ${input.name}` : ""}.`,
+      "Confirm your email address to secure your account.",
+    ],
+    buttonLabel: "Confirm email",
+    link: input.link,
+    footerNote: `This link expires on ${expires}. If you didn't create this account, you can ignore this email.`,
+  });
+  return { subject: "Confirm your Confirmly email", html, text };
+}
+
 /** Invitation for a Branch Agent. The link carries the one-time token. */
 export function agentInvitationEmail(input: {
   businessName: string;

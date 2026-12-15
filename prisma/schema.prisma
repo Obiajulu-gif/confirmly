@@ -215,13 +215,20 @@ model User {
   id           String    @id @default(cuid())
   name         String
   email        String    @unique
-  passwordHash String
+  /** Null for accounts created via a social provider (e.g. Google). */
+  passwordHash String?
+  /** Google account subject id, set when the user signs in with Google. */
+  googleId     String?   @unique
+  image        String?
+  /** When the user confirmed their email (via a verification link or Google). */
+  emailVerified DateTime?
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   memberships          MerchantMembership[]
   resetTokens          PasswordResetToken[]
+  verificationTokens   EmailVerificationToken[]
   businessMemberships  BusinessMembership[]
   invitationsSent      BranchAgentInvitation[] @relation("InvitedBy")
   withdrawalsRequested Withdrawal[]            @relation("RequestedBy")
@@ -241,6 +248,18 @@ model MerchantMembership {
 }
 
 model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
   id        String    @id @default(cuid())
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)

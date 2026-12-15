@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { AuthShell } from "../auth-shell";
 import { LoginForm } from "./login-form";
+import { GoogleButton } from "../google-button";
+import { googleAuthConfigured } from "@/lib/auth";
 
 export const metadata = { title: "Log in" };
 
 export default async function LoginPage({
   searchParams,
 }: {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }) {
-  const { next } = await searchParams;
+  const { next, error } = await searchParams;
   return (
     <AuthShell
       title="Welcome back"
@@ -26,7 +28,16 @@ export default async function LoginPage({
         </p>
       }
     >
+      {error === "google" && (
+        <p
+          role="alert"
+          className="mb-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 ring-1 ring-red-100"
+        >
+          Google sign-in failed. Try again or use your email and password.
+        </p>
+      )}
       <LoginForm next={next} />
+      {googleAuthConfigured() && <GoogleButton next={next} />}
     </AuthShell>
   );
 }
