@@ -328,6 +328,7 @@ model Merchant {
   conversations     Conversation[]
   messages          WhatsAppMessage[]
   orders            Order[]
+  shipments         Shipment[]
   settlements       Settlement[]
   auditEvents       AuditEvent[]
   branchAssignments BranchAssignment[]
@@ -644,9 +645,62 @@ model Order {
   fulfilmentEvents FulfilmentEvent[]
   issues           OrderIssue[]
   review           Review?
+  shipment         Shipment?
 
   @@index([merchantId, state, createdAt])
   @@index([merchantId, createdAt])
+}
+
+/**
+ * Third-party courier shipment (currently GIG Logistics) booked for an order.
+ * One per order; its waybill drives tracking.
+ */
+model Shipment {
+  id                String         @id @default(cuid())
+  orderId           String         @unique
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  merchantId        String
+  merchant          Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  provider          String         @default("GIGL")
+  status            ShipmentStatus @default(QUOTED)
+  /** Courier waybill / tracking number, set once booked. */
+  waybill           String?        @unique
+  /** Latest raw courier scan code (e.g. GIGL "MAHD"). */
+  courierStatusCode String?
+  priceKobo         Int?
+  /** Raw quote + booking payloads for audit/debug (never contain secrets). */
+  quoteRaw          Json?
+  bookingRaw        Json?
+  bookedAt          DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  trackings ShipmentTracking[]
+
+  @@index([merchantId, status])
+}
+
+/** Append-only courier tracking events for a shipment. */
+model ShipmentTracking {
+  id         String    @id @default(cuid())
+  shipmentId String
+  shipment   Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  statusCode String
+  reason     String?
+  comment    String?
+  occurredAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([shipmentId, createdAt])
+}
+
+enum ShipmentStatus {
+  QUOTED
+  BOOKED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+  FAILED
 }
 
 /**
