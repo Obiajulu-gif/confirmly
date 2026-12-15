@@ -29,9 +29,12 @@ export async function enqueueToWorker(
   if (!origin || /localhost|127\.0\.0\.1/.test(origin)) return false; // QStash can't reach local
 
   const destination = `${origin}${path}`;
+  // QStash is regional; QSTASH_URL names the project's host (e.g.
+  // qstash-eu-central-1.upstash.io). Fall back to the legacy global host.
+  const qstashBase = env().QSTASH_URL || "https://qstash.upstash.io";
   try {
     const res = await fetch(
-      `https://qstash.upstash.io/v2/publish/${encodeURIComponent(destination)}`,
+      `${qstashBase}/v2/publish/${encodeURIComponent(destination)}`,
       {
         method: "POST",
         headers: {
