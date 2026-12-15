@@ -123,6 +123,21 @@ const envSchema = z.object({
     .default("false"),
   MONNIFY_PLATFORM_FEE_PERCENT: z.coerce.number().min(0).max(50).default(0),
 
+  /**
+   * GIG Logistics (GIGL) third-party courier. Optional: without credentials,
+   * giglConfigured() is false and the UI hides courier booking, falling back to
+   * the merchant's own delivery zones / distance pricing. GIGL_PASSWORD is a
+   * secret — set it in the host env, never in code.
+   */
+  GIGL_BASE_URL: z
+    .string()
+    .url()
+    .default("https://dev-thirdpartynode.theagilitysystems.com"),
+  GIGL_EMAIL: z.string().email().optional(),
+  GIGL_PASSWORD: z.string().min(1).optional(),
+  /** GIGL vehicle type for booked shipments (enum per GIGL; 1 = default). */
+  GIGL_VEHICLE_TYPE: z.coerce.number().int().default(1),
+
   DEMO_MODE: z
     .string()
     .transform((value) => value === "true" || value === "1")
@@ -236,7 +251,13 @@ export function requireEnv<K extends keyof Env>(
   return current as { [P in K]-?: NonNullable<Env[P]> } & Env;
 }
 
-export type IntegrationName = "database" | "whatsapp" | "nvidia" | "monnify" | "email";
+export type IntegrationName =
+  | "database"
+  | "whatsapp"
+  | "nvidia"
+  | "monnify"
+  | "email"
+  | "gigl";
 
 const INTEGRATION_KEYS: Record<IntegrationName, (keyof Env)[]> = {
   database: ["DATABASE_URL"],
@@ -249,6 +270,7 @@ const INTEGRATION_KEYS: Record<IntegrationName, (keyof Env)[]> = {
   nvidia: ["NVIDIA_API_KEY"],
   monnify: ["MONNIFY_API_KEY", "MONNIFY_SECRET_KEY", "MONNIFY_CONTRACT_CODE"],
   email: ["RESEND_API_KEY", "EMAIL_FROM"],
+  gigl: ["GIGL_EMAIL", "GIGL_PASSWORD"],
 };
 
 /** Safe diagnostics: variable names only, never values. */
