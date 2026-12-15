@@ -33,8 +33,10 @@ export async function enqueueToWorker(
   // qstash-eu-central-1.upstash.io). Fall back to the legacy global host.
   const qstashBase = env().QSTASH_URL || "https://qstash.upstash.io";
   try {
+    // QStash takes the destination raw in the path (it must keep its http(s)://
+    // scheme); percent-encoding it yields "invalid scheme" 400s.
     const res = await fetch(
-      `${qstashBase}/v2/publish/${encodeURIComponent(destination)}`,
+      `${qstashBase}/v2/publish/${destination}`,
       {
         method: "POST",
         headers: {
@@ -48,8 +50,10 @@ export async function enqueueToWorker(
       }
     );
     if (!res.ok) {
+      const body = await res.text().catch(() => "");
       logger.warn("qstash publish failed; falling back to inline", {
         status: res.status,
+        body: body.slice(0, 300),
       });
       return false;
     }
