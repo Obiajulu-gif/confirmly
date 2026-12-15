@@ -35,6 +35,9 @@ const envSchema = z.object({
   /** QStash (Upstash) durable queue. When set, the webhook enqueues inbound
    *  processing instead of running it inline via defer()/after(). All optional:
    *  with none set, processing falls back to defer() (current behaviour). */
+  /** QStash project host, e.g. https://qstash-eu-central-1.upstash.io. When
+   *  unset, the legacy global host (qstash.upstash.io) is used. */
+  QSTASH_URL: z.string().url().optional(),
   QSTASH_TOKEN: z.string().min(1).optional(),
   QSTASH_CURRENT_SIGNING_KEY: z.string().min(1).optional(),
   QSTASH_NEXT_SIGNING_KEY: z.string().min(1).optional(),

@@ -43,7 +43,7 @@ const STEPS = [
   { key: "business", label: "Business", icon: Building2 },
   { key: "settlement", label: "Settlement account", icon: Landmark },
   { key: "catalogue", label: "Catalogue and delivery", icon: PackageOpen },
-  { key: "whatsapp", label: "WhatsApp store code", icon: MessageSquareText },
+  { key: "whatsapp", label: "WhatsApp number", icon: MessageSquareText },
 ] as const;
 
 export default async function OnboardingPage() {
@@ -206,12 +206,12 @@ export default async function OnboardingPage() {
           {step === 3 && merchant ? (
             <>
               <h2 className="text-lg font-bold text-ink-900">
-                Your WhatsApp store code
+                Your WhatsApp number
               </h2>
               <p className="mb-6 mt-1 text-sm text-ink-500">
-                One Confirmly WhatsApp number serves every merchant. Customers
-                pick your store with this code before ordering — catalogues are
-                never mixed.
+                Start on the shared Confirmly number with your store code — ready
+                today. You can connect your own number, or get a dedicated one,
+                afterwards.
               </p>
               <div className="rounded-xl border border-ink-900/10 bg-surface p-5 text-center">
                 <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
@@ -238,6 +238,32 @@ export default async function OnboardingPage() {
               <p className="mt-4 text-xs text-ink-500">
                 Share link: {env().APP_URL}/start?store={merchant.storeCode}
               </p>
+
+              <div className="mt-6 space-y-3">
+                <div className="rounded-xl border border-ink-900/10 bg-surface p-4">
+                  <p className="text-sm font-semibold text-ink-900">
+                    Prefer your own WhatsApp number?
+                  </p>
+                  <p className="mt-1 text-xs text-ink-500">
+                    After setup, open <span className="font-medium">Settings → WhatsApp number</span>{" "}
+                    to connect your business&apos;s own number via Meta. The shared
+                    number above works today, so you can start now and switch later
+                    with no loss of orders.
+                  </p>
+                </div>
+                <div className="rounded-xl border border-ink-900/10 bg-surface p-4">
+                  <p className="text-sm font-semibold text-ink-900">
+                    No WhatsApp number yet?{" "}
+                    <span className="text-ink-400">Coming soon</span>
+                  </p>
+                  <p className="mt-1 text-xs text-ink-500">
+                    We&apos;re adding the option to have a dedicated WhatsApp number
+                    provisioned for your business. For now, start on the shared
+                    number above.
+                  </p>
+                </div>
+              </div>
+
               <form action={finishOnboardingAction} className="mt-6">
                 <button
                   type="submit"
