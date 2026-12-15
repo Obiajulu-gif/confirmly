@@ -27,6 +27,7 @@ import { LandingFooter } from "@/components/landing-footer";
 import { StoreShowcase } from "@/components/store-showcase";
 import { getPublicStoresSafe } from "@/lib/stores";
 import { ScrollMotion } from "@/components/scroll-motion";
+import { getSession } from "@/lib/auth";
 
 const problems = [
   {
@@ -213,12 +214,15 @@ const faqs = [
 export const revalidate = 300;
 
 export default async function LandingPage() {
-  const stores = await getPublicStoresSafe({ limit: 12 });
+  const [stores, session] = await Promise.all([
+    getPublicStoresSafe({ limit: 12 }),
+    getSession(),
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#fcfcfc] text-[#111827]">
       {/* ------------------------------------------------ header: separate rounded containers with mobile support */}
-      <LandingNav />
+      <LandingNav authed={Boolean(session)} />
       <ScrollMotion />
 
       <main className="flex-1">
