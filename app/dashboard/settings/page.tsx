@@ -3,6 +3,7 @@ import { getMerchantSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Card } from "@/components/ui";
 import { StoreLogoWidget } from "./settings-widgets";
+import { StoreLocationWidget } from "./store-location-widget";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
@@ -50,6 +51,14 @@ export default async function SettingsPage() {
           <StoreLogoWidget
             merchantId={merchant.id}
             hasLogo={merchant.logoAsset !== null}
+          />
+        </Card>
+
+        <Card title="Store location (courier & delivery)">
+          <StoreLocationWidget
+            latitude={merchant.storeLatitude}
+            longitude={merchant.storeLongitude}
+            address={merchant.address}
           />
         </Card>
       </div>
