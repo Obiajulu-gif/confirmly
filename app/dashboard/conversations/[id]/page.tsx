@@ -53,6 +53,13 @@ export default async function ConversationDetailPage({
     .update({ where: { id }, data: { lastReadAt: new Date() } })
     .catch(() => {});
 
+  // WhatsApp only allows free-form messages within 24h of the customer's last
+  // inbound. Outside that window a merchant reply is accepted by the API but
+  // Meta fails delivery — so warn the merchant before they type into a void.
+  const windowOpen = conversation.lastInboundAt
+    ? Date.now() - conversation.lastInboundAt.getTime() < 24 * 60 * 60 * 1000
+    : false;
+
   return (
     <div className="space-y-6">
       <AutoRefresh intervalMs={5000} />
@@ -110,12 +117,31 @@ export default async function ConversationDetailPage({
                             })()
                           : null}
                       </p>
+                      {message.status === "FAILED"
+                        ? (() => {
+                            const reason = (
+                              message.payload as { error?: string } | null
+                            )?.error;
+                            return reason ? (
+                              <p className="mt-1 text-[10px] text-red-600">
+                                {reason}
+                              </p>
+                            ) : null;
+                          })()
+                        : null}
                     </div>
                   </li>
                 ))}
               </ul>
             )}
             <div className="mt-6 border-t border-ink-900/10 pt-4">
+              {!windowOpen ? (
+                <p className="mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-amber-200">
+                  The 24-hour reply window is closed — the customer hasn&apos;t
+                  messaged recently, so WhatsApp won&apos;t deliver a typed reply
+                  until they message again. Your message is still saved here.
+                </p>
+              ) : null}
               <ReplyForm conversationId={conversation.id} />
             </div>
           </Card>

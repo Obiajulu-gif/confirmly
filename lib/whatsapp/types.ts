@@ -69,6 +69,15 @@ export const waStatusSchema = z.object({
   status: z.string(),
   timestamp: z.string(),
   recipient_id: z.string().optional(),
+  errors: z
+    .array(
+      z.object({
+        code: z.number().optional(),
+        title: z.string().optional(),
+        message: z.string().optional(),
+      })
+    )
+    .optional(),
 });
 
 export const waWebhookSchema = z.object({
@@ -135,6 +144,8 @@ export interface ParsedStatusUpdate {
   providerMessageId: string;
   status: string;
   timestamp: Date;
+  /** Meta's failure reason, present on `status === "failed"`. */
+  error: string | null;
 }
 
 export interface ParsedWebhook {
@@ -255,10 +266,15 @@ export function parseWebhookPayload(payload: WaWebhookPayload): ParsedWebhook {
       for (const raw of value.statuses ?? []) {
         const parsed = waStatusSchema.safeParse(raw);
         if (!parsed.success) continue;
+        const err = parsed.data.errors?.[0];
         out.statuses.push({
           providerMessageId: parsed.data.id,
           status: parsed.data.status,
           timestamp: new Date(Number(parsed.data.timestamp) * 1000),
+          error: err
+            ? [err.title, err.message].filter(Boolean).join(" — ") ||
+              (err.code != null ? `error ${err.code}` : null)
+            : null,
         });
       }
     }
