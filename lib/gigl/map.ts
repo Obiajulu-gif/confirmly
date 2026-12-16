@@ -27,6 +27,8 @@ export interface OrderLine {
   quantity: number;
   /** kobo; GIGL takes item value for insurance. */
   valueKobo?: number;
+  /** kg; GIGL requires a weight on non-volumetric items. Defaults to 1. */
+  weightKg?: number;
 }
 
 export interface PriceInput {
@@ -56,6 +58,9 @@ function toItems(lines: OrderLine[]): GiglShipmentItem[] {
   return lines.map((l) => ({
     Quantity: Math.max(1, Math.trunc(l.quantity)),
     ShipmentType: 1,
+    // GIGL rejects a non-volumetric item with no weight; default to 1 kg.
+    Weight: l.weightKg && l.weightKg > 0 ? l.weightKg : 1,
+    IsVolumetric: false,
     ItemName: l.name,
     // GIGL Value is in naira; kobo/100. Omit when not priced.
     ...(l.valueKobo ? { Value: Math.round(l.valueKobo / 100) } : {}),

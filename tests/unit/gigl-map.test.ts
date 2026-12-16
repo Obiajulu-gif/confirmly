@@ -18,7 +18,14 @@ describe("buildPriceRequest", () => {
     expect(req.SenderLocation).toEqual({ Latitude: 6.4541, Longitude: 3.3947 });
     expect(req.ReceiverLocation.Latitude).toBe(9.0579);
     expect(req.ShipmentItems).toEqual([
-      { Quantity: 2, ShipmentType: 1, ItemName: "Shoe", Value: 15000 },
+      {
+        Quantity: 2,
+        ShipmentType: 1,
+        Weight: 1,
+        IsVolumetric: false,
+        ItemName: "Shoe",
+        Value: 15000,
+      },
     ]);
     expect(req.SenderAddress).toBe("Ikeja, Lagos");
     expect(req.VehicleType).toBe(1);
@@ -33,6 +40,8 @@ describe("buildPriceRequest", () => {
     expect(req.ShipmentItems[0]).toEqual({
       Quantity: 1,
       ShipmentType: 1,
+      Weight: 1,
+      IsVolumetric: false,
       ItemName: "Gift",
     });
   });

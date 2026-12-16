@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAdminSession } from "@/lib/auth";
-import { giglConfigured, getGiglPrice, listGiglStations } from "@/lib/gigl/client";
+import {
+  giglConfigured,
+  getGiglPrice,
+  listGiglStations,
+  GiglError,
+} from "@/lib/gigl/client";
 import { buildPriceRequest } from "@/lib/gigl/map";
 import { logger } from "@/lib/logger";
 
@@ -62,6 +67,14 @@ export async function GET() {
     });
   } catch (err) {
     out.priceError = err instanceof Error ? err.message : "failed";
+    // Surface GIGL's actual error body so we can read the real 400 reason
+    // (which field/enum it rejects) before wiring the customer-facing flow.
+    if (err instanceof GiglError && err.body) out.priceErrorBody = err.body;
+    out.request = buildPriceRequest({
+      sender: { latitude: 6.6018, longitude: 3.3515, address: "Ikeja, Lagos" },
+      receiver: { latitude: 9.0765, longitude: 7.3986, address: "Wuse, Abuja" },
+      items: [{ name: "Sample item", quantity: 1, valueKobo: 500_000 }],
+    });
   }
 
   return NextResponse.json(out);
