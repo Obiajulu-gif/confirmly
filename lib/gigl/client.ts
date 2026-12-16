@@ -166,9 +166,14 @@ export interface GiglShipmentItem {
   Quantity: number;
   /** 1 = regular, 0 = other (per GIGL enum). */
   ShipmentType: number;
-  /** Weight in kg. GIGL rejects a non-volumetric item without it (HTTP 400). */
+  /** Weight in kg. GIGL rejects an item without it (HTTP 400). */
   Weight: number;
+  /** This GIGL account bills by CBM, so items must be volumetric with dims. */
   IsVolumetric: boolean;
+  /** Dimensions in cm, required when IsVolumetric is true. */
+  Length: number;
+  Width: number;
+  Height: number;
   ItemName?: string;
   Description?: string;
   Value?: number;
