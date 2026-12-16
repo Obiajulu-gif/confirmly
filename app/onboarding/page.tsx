@@ -11,6 +11,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { getBanks, type Bank } from "@/lib/monnify/banks";
+import { embeddedSignupConfigured } from "@/lib/whatsapp/embedded-signup";
 import { ConfirmlyLogo } from "@/components/logo";
 import { logoutAction } from "@/app/(auth)/login/actions";
 import { BusinessForm, SettlementForm } from "./wizard-forms";
@@ -245,11 +246,24 @@ export default async function OnboardingPage() {
                     Prefer your own WhatsApp number?
                   </p>
                   <p className="mt-1 text-xs text-ink-500">
-                    After setup, open <span className="font-medium">Settings → WhatsApp number</span>{" "}
-                    to connect your business&apos;s own number via Meta. The shared
-                    number above works today, so you can start now and switch later
-                    with no loss of orders.
+                    Connect your business&apos;s own WhatsApp number via Meta so
+                    customers message you directly — no store code needed. The
+                    shared number above works today, so you can start now and
+                    switch later with no loss of orders.
                   </p>
+                  {embeddedSignupConfigured() ? (
+                    <Link
+                      href="/dashboard/whatsapp"
+                      className="mt-3 inline-flex items-center rounded-lg bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white transition hover:bg-emerald-700"
+                    >
+                      Connect your number
+                    </Link>
+                  ) : (
+                    <p className="mt-2 text-xs text-ink-400">
+                      Opens in <span className="font-medium">Settings → WhatsApp number</span>{" "}
+                      after setup — it unlocks once our Meta review is approved.
+                    </p>
+                  )}
                 </div>
                 <div className="rounded-xl border border-ink-900/10 bg-surface p-4">
                   <p className="text-sm font-semibold text-ink-900">
