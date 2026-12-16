@@ -27,9 +27,16 @@ export interface OrderLine {
   quantity: number;
   /** kobo; GIGL takes item value for insurance. */
   valueKobo?: number;
-  /** kg; GIGL requires a weight on non-volumetric items. Defaults to 1. */
+  /** kg; GIGL requires a weight. Defaults to 1. */
   weightKg?: number;
+  /** cm; GIGL bills by CBM, so dimensions are required. Default parcel used. */
+  lengthCm?: number;
+  widthCm?: number;
+  heightCm?: number;
 }
+
+/** Default parcel size (cm) when an order line carries no dimensions. */
+const DEFAULT_PARCEL_CM = { length: 30, width: 20, height: 10 };
 
 export interface PriceInput {
   sender: OriginAddress;
@@ -58,9 +65,15 @@ function toItems(lines: OrderLine[]): GiglShipmentItem[] {
   return lines.map((l) => ({
     Quantity: Math.max(1, Math.trunc(l.quantity)),
     ShipmentType: 1,
-    // GIGL rejects a non-volumetric item with no weight; default to 1 kg.
     Weight: l.weightKg && l.weightKg > 0 ? l.weightKg : 1,
-    IsVolumetric: false,
+    // This GIGL account bills by CBM — items must be volumetric with dims,
+    // otherwise /price/v3 returns 400 ("IsVolumetric must be true for CBM").
+    IsVolumetric: true,
+    Length:
+      l.lengthCm && l.lengthCm > 0 ? l.lengthCm : DEFAULT_PARCEL_CM.length,
+    Width: l.widthCm && l.widthCm > 0 ? l.widthCm : DEFAULT_PARCEL_CM.width,
+    Height:
+      l.heightCm && l.heightCm > 0 ? l.heightCm : DEFAULT_PARCEL_CM.height,
     ItemName: l.name,
     // GIGL Value is in naira; kobo/100. Omit when not priced.
     ...(l.valueKobo ? { Value: Math.round(l.valueKobo / 100) } : {}),

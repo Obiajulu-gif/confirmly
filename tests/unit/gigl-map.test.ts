@@ -22,7 +22,10 @@ describe("buildPriceRequest", () => {
         Quantity: 2,
         ShipmentType: 1,
         Weight: 1,
-        IsVolumetric: false,
+        IsVolumetric: true,
+        Length: 30,
+        Width: 20,
+        Height: 10,
         ItemName: "Shoe",
         Value: 15000,
       },
@@ -41,7 +44,10 @@ describe("buildPriceRequest", () => {
       Quantity: 1,
       ShipmentType: 1,
       Weight: 1,
-      IsVolumetric: false,
+      IsVolumetric: true,
+      Length: 30,
+      Width: 20,
+      Height: 10,
       ItemName: "Gift",
     });
   });
