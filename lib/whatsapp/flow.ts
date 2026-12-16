@@ -3,6 +3,7 @@ import { env, appUrl } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { prisma } from "@/lib/db";
 import { isDistancePricingEnabled, recentPin } from "@/lib/orders/distance-delivery";
+import { giglConfigured } from "@/lib/gigl/client";
 import { sendFlow, sendLocationRequest } from "@/lib/whatsapp/client";
 import { createFlowSession } from "@/lib/whatsapp/flow-session";
 
@@ -74,10 +75,12 @@ export async function maybeSendOrderFlow(
 }
 
 /**
- * The order form can't request a location pin itself, so when the store
- * prices delivery by distance and we have no recent pin for this customer,
- * offer WhatsApp's "Send location" button next to the form. A pin shared
- * before checkout appears in the form's delivery options. Best-effort only.
+ * The order form can't request a location pin itself, so when the store can
+ * price delivery to a pin — distance-based delivery, or the GIG Logistics
+ * courier (store has coordinates + GIGL configured) — and we have no recent
+ * pin for this customer, offer WhatsApp's native "Send location" button next
+ * to the form. A pin shared before checkout appears in the form's delivery
+ * options. Best-effort only.
  */
 async function maybeAskForLocation(waId: string, merchantId: string): Promise<void> {
   try {
@@ -97,10 +100,14 @@ async function maybeAskForLocation(waId: string, merchantId: string): Promise<vo
         select: { lastLatitude: true, lastLongitude: true, lastLocationAt: true },
       }),
     ]);
-    if (!pricing || !isDistancePricingEnabled(pricing) || recentPin(customer)) return;
+    if (!pricing || recentPin(customer)) return;
+    const hasStoreCoords =
+      pricing.storeLatitude != null && pricing.storeLongitude != null;
+    const courierAvailable = giglConfigured() && hasStoreCoords;
+    if (!isDistancePricingEnabled(pricing) && !courierAvailable) return;
     await sendLocationRequest(
       waId,
-      "📍 Getting it delivered? Tap *Send location* before you check out, and the order form will offer delivery priced to your exact spot."
+      "📍 Getting it delivered? Tap *Send location* before you check out to unlock 🚚 GIG Logistics courier delivery and pricing to your exact spot."
     );
   } catch (error) {
     logger.warn("location request send failed", {
