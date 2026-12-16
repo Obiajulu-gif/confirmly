@@ -166,8 +166,11 @@ export interface GiglShipmentItem {
   Quantity: number;
   /** 1 = regular, 0 = other (per GIGL enum). */
   ShipmentType: number;
+  /** Weight in kg. GIGL rejects a non-volumetric item without it (HTTP 400). */
+  Weight: number;
+  IsVolumetric: boolean;
   ItemName?: string;
-  Weight?: number;
+  Description?: string;
   Value?: number;
 }
 
