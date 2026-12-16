@@ -544,11 +544,21 @@ async function buildDeliveryScreen(
       : !distance.pin
         ? "Tip: share your location in the chat before checking out to get delivery priced to your exact spot."
         : undefined;
+  // Courier is possible (store has coordinates) but we have no pin to quote
+  // against — a Flow can't collect a location, so nudge the customer to share
+  // one in the chat. `gigl` is null when GIGL is off or the store has no coords.
+  const giglHint =
+    gigl && !gigl.quote
+      ? gigl.pin
+        ? "🚚 GIG Logistics courier isn't available for your location right now — choose an option below."
+        : "Share your location in the chat, then reopen this order to get 🚚 GIG Logistics courier delivery."
+      : undefined;
   const message =
     error ??
     (rows.length
-      ? hint
-      : "This store hasn't set delivery or pickup areas yet. Please message the store to order.");
+      ? (hint ?? giglHint)
+      : (giglHint ??
+        "This store hasn't set delivery or pickup areas yet. Please message the store to order."));
   return {
     screen: "DELIVERY",
     data: {
