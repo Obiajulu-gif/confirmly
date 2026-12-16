@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { prisma } from "@/lib/db";
 import { getAdminSession } from "@/lib/auth";
 import {
   giglConfigured,
@@ -75,6 +76,29 @@ export async function GET() {
       receiver: { latitude: 9.0765, longitude: 7.3986, address: "Wuse, Abuja" },
       items: [{ name: "Sample item", quantity: 1, valueKobo: 500_000 }],
     });
+  }
+
+  // Merchant readiness: the courier row only shows for stores with coordinates.
+  try {
+    const merchants = await prisma.merchant.findMany({
+      select: {
+        name: true,
+        active: true,
+        storeLatitude: true,
+        storeLongitude: true,
+      },
+      orderBy: { name: "asc" },
+    });
+    out.merchants = merchants.map((m) => ({
+      name: m.name,
+      active: m.active,
+      hasStoreCoords: m.storeLatitude != null && m.storeLongitude != null,
+    }));
+    out.merchantsWithStoreCoords = merchants.filter(
+      (m) => m.storeLatitude != null && m.storeLongitude != null
+    ).length;
+  } catch (err) {
+    out.merchantsError = err instanceof Error ? err.message : "failed";
   }
 
   return NextResponse.json(out);
