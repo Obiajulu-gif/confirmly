@@ -38,6 +38,10 @@ export interface OrderLine {
 /** Default parcel size (cm) when an order line carries no dimensions. */
 const DEFAULT_PARCEL_CM = { length: 30, width: 20, height: 10 };
 
+/** Sentinel delivery-option id + stored zone label for a GIGL courier order. */
+export const GIGL_ZONE_ID = "GIGL";
+export const GIGL_ZONE_LABEL = "GIG Logistics courier";
+
 export interface PriceInput {
   sender: OriginAddress;
   receiver: OriginAddress;
@@ -147,4 +151,31 @@ export function buildBookRequest(input: BookInput): GiglBookRequest {
     },
     ShipmentItems: toItems(input.items),
   };
+}
+
+// --- tracking / booking response helpers (pure, testable) --------------------
+
+/** Pulls the first numeric field GIGL returns for the booked price (naira). */
+export function bookedPriceNaira(
+  result: Record<string, unknown>
+): number | null {
+  for (const key of ["GrandTotal", "Price", "TotalAmount", "Amount", "Total"]) {
+    const v = result[key];
+    if (typeof v === "number" && Number.isFinite(v)) return v;
+  }
+  return null;
+}
+
+export type CoarseShipmentStatus = "DELIVERED" | "CANCELLED" | "IN_TRANSIT";
+
+/** Maps a GIGL scan status string to our coarse shipment status. */
+export function mapTrackingStatus(
+  text: string | undefined | null
+): CoarseShipmentStatus | null {
+  if (!text) return null;
+  const t = text.toLowerCase();
+  if (/deliver/.test(t)) return "DELIVERED";
+  if (/cancel|return|fail/.test(t)) return "CANCELLED";
+  if (/transit|pick|depart|arriv|shipped|out for/.test(t)) return "IN_TRANSIT";
+  return null;
 }

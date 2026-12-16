@@ -3,6 +3,8 @@ import {
   GiglMappingError,
   buildBookRequest,
   buildPriceRequest,
+  bookedPriceNaira,
+  mapTrackingStatus,
 } from "@/lib/gigl/map";
 
 const lagos = { latitude: 6.4541, longitude: 3.3947, address: "Ikeja, Lagos" };
@@ -66,6 +68,25 @@ describe("buildPriceRequest", () => {
     expect(() =>
       buildPriceRequest({ sender: lagos, receiver: abuja, items: [] })
     ).toThrow(/at least one shipment item/);
+  });
+});
+
+describe("bookedPriceNaira", () => {
+  it("returns the first numeric price field, else null", () => {
+    expect(bookedPriceNaira({ GrandTotal: 7475.5 })).toBe(7475.5);
+    expect(bookedPriceNaira({ Price: 300 })).toBe(300);
+    expect(bookedPriceNaira({ Waybill: "ABC", Other: "x" })).toBeNull();
+  });
+});
+
+describe("mapTrackingStatus", () => {
+  it("maps scan text to a coarse status", () => {
+    expect(mapTrackingStatus("Shipment Delivered")).toBe("DELIVERED");
+    expect(mapTrackingStatus("In Transit to Abuja")).toBe("IN_TRANSIT");
+    expect(mapTrackingStatus("Picked up")).toBe("IN_TRANSIT");
+    expect(mapTrackingStatus("Cancelled by sender")).toBe("CANCELLED");
+    expect(mapTrackingStatus("Manifested")).toBeNull();
+    expect(mapTrackingStatus(null)).toBeNull();
   });
 });
 

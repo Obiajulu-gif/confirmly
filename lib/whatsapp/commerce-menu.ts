@@ -34,6 +34,9 @@ const DIRECTORY_COMMAND =
 /** "search polo", "find ada styles", "look for hoodie". */
 const SEARCH_COMMAND = /^(?:search|find|look for)\s+(.{2,60})$/i;
 
+/** "track", "track CFM-1234" — courier shipment status in the chat. */
+const TRACK_COMMAND = /^track(?:\s+(.{2,40}))?[.!?]?$/i;
+
 const SEARCH_THRESHOLD = 0.5;
 
 export interface CommerceMenuResult {
@@ -599,6 +602,42 @@ async function sendLocationOptions(
   ].slice(0, 10));
 }
 
+/**
+ * Replies with the courier status of the customer's most recent booked
+ * shipment (or a specific order ref). Refreshes GIGL tracking best-effort.
+ */
+async function handleTrack(waId: string, ref: string | null): Promise<void> {
+  const order = await prisma.order.findFirst({
+    where: {
+      customer: { waId },
+      shipment: { isNot: null },
+      ...(ref ? { reference: { equals: ref, mode: "insensitive" } } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+    include: { shipment: true },
+  });
+  if (!order?.shipment?.waybill) {
+    await sendText(
+      waId,
+      ref
+        ? `No courier shipment found for "${ref}".`
+        : "No courier shipment booked yet. Once your order ships, its tracking number shows up here."
+    );
+    return;
+  }
+  let status: string = order.shipment.status;
+  try {
+    const { refreshShipmentTracking } = await import("@/lib/gigl/service");
+    status = (await refreshShipmentTracking(order.shipment.id)).status;
+  } catch {
+    // Keep the last-known status if the refresh call fails.
+  }
+  await sendText(
+    waId,
+    `📦 Order ${order.reference}\nCourier: GIG Logistics\nWaybill: ${order.shipment.waybill}\nStatus: ${status.replace(/_/g, " ").toLowerCase()}`
+  );
+}
+
 async function productForSelection(productId: string, context: StoreContext) {
   return prisma.product.findFirst({
     where: {
@@ -1025,6 +1064,13 @@ export async function preprocessCommerceMessage(
   }
 
   const text = message.text?.trim() ?? "";
+
+  // Courier tracking: "track" (latest shipment) or "track <order ref>".
+  const trackMatch = text.match(TRACK_COMMAND);
+  if (trackMatch) {
+    await handleTrack(message.from, trackMatch[1]?.trim() || null);
+    return { handled: true };
+  }
 
   // Explicit search: products when inside a store, stores otherwise.
   const searchMatch = text.match(SEARCH_COMMAND);

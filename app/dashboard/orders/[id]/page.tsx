@@ -9,8 +9,10 @@ import {
   fulfilmentStatusLabel,
   nextFulfilmentOptions,
 } from "@/lib/orders/fulfilment";
+import { giglConfigured } from "@/lib/gigl/client";
 import { Badge, Card, stateTone } from "@/components/ui";
 import { OrderActions } from "./order-actions";
+import { GiglShipment } from "./gigl-shipment";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Order details" };
@@ -32,6 +34,14 @@ export default async function OrderDetailsPage({
       payment: true,
       receipt: true,
       conversation: true,
+      merchant: {
+        select: {
+          storeLatitude: true,
+          storeLongitude: true,
+          phoneNumber: true,
+        },
+      },
+      shipment: { include: { trackings: { orderBy: { occurredAt: "asc" } } } },
       auditEvents: { orderBy: { createdAt: "asc" } },
       issues: { orderBy: { createdAt: "desc" } },
       review: true,
@@ -44,6 +54,31 @@ export default async function OrderDetailsPage({
     order.fulfilmentStatus,
     order.deliveryMethod
   ).map((to) => ({ to, label: fulfilmentActionLabel(to, order.deliveryMethod) }));
+
+  // GIGL courier: show the card for delivery orders when GIGL is configured or
+  // a shipment already exists. Booking needs payment, a store origin and a pin.
+  const isDelivery = order.deliveryMethod !== "PICKUP";
+  const showCourier =
+    isDelivery && (giglConfigured() || order.shipment != null);
+  const paid =
+    order.fulfilmentStatus !== "AWAITING_PAYMENT" && order.paidAt != null;
+  const hasStore =
+    order.merchant.storeLatitude != null &&
+    order.merchant.storeLongitude != null &&
+    Boolean(order.merchant.phoneNumber);
+  const hasPin =
+    order.deliveryLatitude != null && order.deliveryLongitude != null;
+  const canBook =
+    giglConfigured() && paid && hasStore && hasPin && order.shipment == null;
+  const blockedReason = !paid
+    ? "Booking unlocks once payment is verified."
+    : !hasStore
+      ? "Set your store location and phone number in Settings before booking a courier."
+      : !hasPin
+        ? "This order has no delivery location pin to book against."
+        : !giglConfigured()
+          ? "Courier booking is not configured."
+          : null;
 
   return (
     <div className="space-y-6">
@@ -151,6 +186,33 @@ export default async function OrderDetailsPage({
               fulfilmentOptions={fulfilmentOptions}
             />
           </Card>
+
+          {showCourier ? (
+            <Card title="Delivery (GIG Logistics)">
+              <GiglShipment
+                orderId={order.id}
+                canBook={canBook}
+                blockedReason={blockedReason}
+                shipment={
+                  order.shipment
+                    ? {
+                        id: order.shipment.id,
+                        status: order.shipment.status,
+                        waybill: order.shipment.waybill,
+                        priceKobo: order.shipment.priceKobo,
+                        bookedAt:
+                          order.shipment.bookedAt?.toISOString() ?? null,
+                        trackings: order.shipment.trackings.map((t) => ({
+                          statusCode: t.statusCode,
+                          reason: t.reason,
+                          occurredAt: t.occurredAt?.toISOString() ?? null,
+                        })),
+                      }
+                    : null
+                }
+              />
+            </Card>
+          ) : null}
 
           <Card title="Customer">
             <dl className="space-y-2 text-sm">

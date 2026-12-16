@@ -418,6 +418,9 @@ export async function applyVerifiedTransaction(
   if (result.transitionedToPaid) {
     const { creditPaymentToLedger } = await import("@/lib/business/service");
     await creditPaymentToLedger(paymentId).catch(() => {});
+    // Book the GIGL courier when the customer chose it at checkout.
+    const { maybeAutoBookShipment } = await import("@/lib/gigl/service");
+    await maybeAutoBookShipment(result.orderId).catch(() => {});
   }
   return result;
 }
