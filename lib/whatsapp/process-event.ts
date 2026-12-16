@@ -79,6 +79,17 @@ export async function runWebhookProcessing(
                     : status.status === "failed"
                       ? "FAILED"
                       : "QUEUED",
+            // Persist Meta's reason so the merchant sees WHY a reply failed
+            // (most often: the 24-hour customer-service window has closed).
+            ...(status.status === "failed"
+              ? {
+                  payload: {
+                    error:
+                      status.error ??
+                      "WhatsApp could not deliver this message",
+                  },
+                }
+              : {}),
           },
         });
       } catch (err) {
