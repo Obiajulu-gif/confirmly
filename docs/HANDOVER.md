@@ -85,6 +85,7 @@ Kora approved the company's documents, and a live payment and a live payout both
 
 - **Split payments:** Kora still has to turn this on, so sales can go straight to stores' banks.
 - **Collecting and paying out:** Kora should confirm in writing that Confirmly may collect sales and send them to stores by payout until splits are on.
+- **Daily limits:** on 14 December, before the documents were approved, the Kora dashboard limited all payouts together to ₦100,000 a day and one bank transfer at checkout to ₦200,000. Check whether these limits have been raised, and whether split payouts count towards them.
 - **BVN and NIN checks:** request access on the Identity page of the Kora dashboard. Then run one real check before setting `KORA_IDENTITY_ENABLED` to `true`.
 
 Before setting `PAYMENT_PROVIDER` to `KORA`, add the Kora keys, `FIXIE_URL` and `PAYMENT_FALLBACK_EMAIL_DOMAIN` in Vercel, and set the live webhook in Kora to `https://www.confirmliy.com/api/webhooks/kora`. Kora only accepts payouts from the approved server address, which is why `FIXIE_URL` is needed.
