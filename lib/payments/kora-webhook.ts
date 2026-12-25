@@ -12,7 +12,7 @@ import {
 import { AUDIT, recordAudit } from "@/lib/orders/audit";
 
 /**
- * Kora webhook processing. Same rules as Monnify: the webhook body is only a
+ * Kora webhook processing. The webhook body is only a
  * HINT. Payment state always comes from a direct server-to-server
  * `GET /charges/:reference` call.
  *

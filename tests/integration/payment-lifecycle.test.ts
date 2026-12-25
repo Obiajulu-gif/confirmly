@@ -6,7 +6,7 @@ import {
   generateInvoiceReference,
   generateOrderReference,
 } from "@/lib/references";
-import type { VerifiedTransaction } from "@/lib/monnify/client";
+import type { VerifiedTransaction } from "@/lib/payments/types";
 
 /**
  * Integration tests against the local dev database. Each run uses its own
@@ -23,7 +23,7 @@ function verified(overrides: Partial<VerifiedTransaction>): VerifiedTransaction 
     totalPayableNaira: 26_500,
     currencyCode: "NGN",
     paymentMethod: "ACCOUNT_TRANSFER",
-    transactionReference: `MNFY-TEST-${Math.random().toString(36).slice(2)}`,
+    transactionReference: `KPY-TEST-${Math.random().toString(36).slice(2)}`,
     paymentReference: null,
     paidOn: new Date().toISOString(),
     sanitizedResponse: { test: true },
@@ -57,7 +57,7 @@ async function createTestOrder(totalNaira = 26_500) {
       },
       payment: {
         create: {
-          provider: "MONNIFY",
+          provider: "KORA",
           state: "PENDING",
           invoiceReference: generateInvoiceReference(reference, 1),
           expectedAmountKobo: totals.totalKobo,

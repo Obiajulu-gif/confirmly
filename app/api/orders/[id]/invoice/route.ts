@@ -10,7 +10,7 @@ import { logger } from "@/lib/logger";
 export const runtime = "nodejs";
 
 /**
- * Creates a fresh Monnify invoice (always a NEW unique reference) for an
+ * Creates a fresh payment link (always a NEW unique reference) for an
  * unpaid order and re-sends the payment link on WhatsApp.
  */
 export async function POST(

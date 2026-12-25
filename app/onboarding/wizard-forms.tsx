@@ -193,7 +193,6 @@ export function SettlementForm({
           <input type="hidden" name="accountNumber" value={accountNumber} />
           {resolved ? (
             <>
-              <input type="hidden" name="resolvedAccountName" value={resolved} />
               <div className="flex items-start gap-3 rounded-xl bg-brand-50 p-4 ring-1 ring-brand-200">
                 <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" aria-hidden />
                 <div className="text-sm">

@@ -178,7 +178,7 @@ describe("conversation engine", () => {
     const payment = await prisma.payment.findUniqueOrThrow({
       where: { orderId: order.id },
     });
-    expect(payment.provider).toBe("DEMO"); // demo mode — no real Monnify call
+    expect(payment.provider).toBe("DEMO"); // demo mode — no real Kora call
     expect(payment.state).toBe("PENDING");
   });
 
@@ -663,14 +663,14 @@ describe("customer details capture", () => {
 
 describe("reconciliation", () => {
   it("recovers a payment whose webhook was missed", async () => {
-    const client = await import("@/lib/monnify/client");
-    const spy = vi.spyOn(client, "verifyTransaction").mockResolvedValue({
+    const client = await import("@/lib/kora/client");
+    const spy = vi.spyOn(client, "verifyCharge").mockResolvedValue({
       paymentStatus: "PAID",
       amountPaidNaira: 5_000,
       totalPayableNaira: 5_000,
       currencyCode: "NGN",
       paymentMethod: "ACCOUNT_TRANSFER",
-      transactionReference: "MNFY-RECON-1",
+      transactionReference: "KPY-RECON-1",
       paymentReference: null,
       paidOn: new Date().toISOString(),
       sanitizedResponse: {},
@@ -703,10 +703,10 @@ describe("reconciliation", () => {
         },
         payment: {
           create: {
-            provider: "MONNIFY",
+            provider: "KORA",
             state: "PENDING",
             invoiceReference: `RECON-${Date.now()}`,
-            transactionReference: "MNFY-RECON-1",
+            transactionReference: "KPY-RECON-1",
             expectedAmountKobo: 500_000,
           },
         },

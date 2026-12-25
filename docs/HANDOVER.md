@@ -1,5 +1,7 @@
 # Confirmly handover
 
+> **Update, 26 December 2026:** the code is live, the new order form is published, and Kora is the only payment provider. Monnify and the `PAYMENT_PROVIDER` setting have been removed. The answers in "Waiting on Kora" are still outstanding.
+
 25 December 2026
 
 The code is built and tested, but none of it is live. The remaining work is mostly on Meta, Vercel, Google and Kora.
@@ -55,7 +57,7 @@ Confirmly sends its emails through [Resend](https://resend.com). The live settin
 | Staff invitation | A merchant invites a branch agent. Works for 7 days | The merchant copies the link from the page |
 | Withdrawal successful | Kora confirms that a payout reached the bank. Sent once, to the person who asked for it | The payout still completes, with no email |
 
-The withdrawal email only works for payouts sent through Kora, so stores will not get it while `PAYMENT_PROVIDER` is `MONNIFY`. Emails that fail are not sent again automatically. If `PAYMENT_FALLBACK_EMAIL_DOMAIN` is empty, Kora checkout uses the domain in `EMAIL_FROM` for customers who gave no email.
+Emails that fail are not sent again automatically. If `PAYMENT_FALLBACK_EMAIL_DOMAIN` is empty, Kora checkout uses the domain in `EMAIL_FROM` for customers who gave no email.
 
 ### 5. Review and release the code
 
@@ -63,10 +65,8 @@ The withdrawal email only works for payouts sent through Kora, so stores will no
 
 1. Review the branch `feat/kora-integration` against `main`.
 2. Back up the live database. The release adds four database updates.
-3. Keep `PAYMENT_PROVIDER` as `MONNIFY`, `KORA_IDENTITY_ENABLED` as `false` and `KORA_SPLIT_ENABLED` as `false`.
+3. Keep `KORA_IDENTITY_ENABLED` as `false` and `KORA_SPLIT_ENABLED` as `false`.
 4. Merge into `main`, then place one small order to check the form, payment and receipt.
-
-Setting `PAYMENT_PROVIDER` to `KORA` moves every store at once. Read "Waiting on Kora" below first.
 
 ## Decision needed: who pays the courier
 
@@ -81,14 +81,14 @@ Settle this before offering the courier to more stores.
 
 ## Waiting on Kora
 
-Kora approved the company's documents, and a live payment and a live payout both worked. Real stores should not move to Kora until these answers arrive:
+Kora approved the company's documents, and a live payment and a live payout both worked. These answers have not arrived yet:
 
 - **Split payments:** Kora still has to turn this on, so sales can go straight to stores' banks.
 - **Collecting and paying out:** Kora should confirm in writing that Confirmly may collect sales and send them to stores by payout until splits are on.
 - **Daily limits:** on 14 December, before the documents were approved, the Kora dashboard limited all payouts together to ₦100,000 a day and one bank transfer at checkout to ₦200,000. Check whether these limits have been raised, and whether split payouts count towards them.
 - **BVN and NIN checks:** request access on the Identity page of the Kora dashboard. Then run one real check before setting `KORA_IDENTITY_ENABLED` to `true`.
 
-Before setting `PAYMENT_PROVIDER` to `KORA`, add the Kora keys, `FIXIE_URL` and `PAYMENT_FALLBACK_EMAIL_DOMAIN` in Vercel, and set the live webhook in Kora to `https://www.confirmliy.com/api/webhooks/kora`. Kora only accepts payouts from the approved server address, which is why `FIXIE_URL` is needed.
+Production needs the Kora keys, `FIXIE_URL` and `PAYMENT_FALLBACK_EMAIL_DOMAIN` in Vercel, and the live webhook in Kora set to `https://www.confirmliy.com/api/webhooks/kora`. Kora only accepts payouts from the approved server address, which is why `FIXIE_URL` is needed.
 
 ## How delivery locations work
 
@@ -117,8 +117,7 @@ These are the setting names only. `.env.example` explains each one.
 | --- | --- |
 | Site and database | `APP_URL`, `GOOGLE_SITE_VERIFICATION`, `DATABASE_URL`, `AUTH_SECRET`, `ENCRYPTION_KEY`, `RECEIPT_TOKEN_SECRET`, `DEMO_MERCHANT_EMAIL`, `DEMO_MERCHANT_PASSWORD`, `DEMO_MODE`, `ADMIN_EMAILS`, `NUDGE_ENABLED`, `CRON_SECRET` |
 | WhatsApp | `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`, `WHATSAPP_BUSINESS_ACCOUNT_ID`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN`, `WHATSAPP_GRAPH_VERSION`, `WHATSAPP_PUBLIC_NUMBER`, `WHATSAPP_FLOW_ENABLED`, `WHATSAPP_ORDER_FLOW_ID`, `WHATSAPP_FLOW_PRIVATE_KEY`, `WHATSAPP_FLOW_PRIVATE_KEY_PASSPHRASE` |
-| Kora and payments | `PAYMENT_PROVIDER`, `KORA_BASE_URL`, `KORA_SECRET_KEY`, `KORA_PUBLIC_KEY`, `FIXIE_URL`, `KORA_ENCRYPTION_KEY`, `PAYMENT_FALLBACK_EMAIL_DOMAIN`, `KORA_SPLIT_ENABLED`, `KORA_AUTO_PAYOUT_ENABLED`, `KORA_IDENTITY_ENABLED` |
-| Monnify | `MONNIFY_BASE_URL`, `MONNIFY_API_KEY`, `MONNIFY_SECRET_KEY`, `MONNIFY_CONTRACT_CODE`, `MONNIFY_SUBACCOUNT_ENABLED`, `MONNIFY_PLATFORM_FEE_PERCENT` |
+| Kora and payments | `KORA_BASE_URL`, `KORA_SECRET_KEY`, `KORA_PUBLIC_KEY`, `FIXIE_URL`, `KORA_ENCRYPTION_KEY`, `PAYMENT_FALLBACK_EMAIL_DOMAIN`, `KORA_SPLIT_ENABLED`, `KORA_AUTO_PAYOUT_ENABLED`, `KORA_IDENTITY_ENABLED` |
 | Delivery | `GOOGLE_MAPS_API_KEY`, `GIGL_BASE_URL`, `GIGL_EMAIL`, `GIGL_PASSWORD` |
 | Email | `RESEND_API_KEY`, `EMAIL_FROM` |
 | AI and pictures | `NVIDIA_API_KEY`, `NVIDIA_BASE_URL`, `NVIDIA_ORDER_MODEL`, `NVIDIA_IMAGE_API_KEY`, `NVIDIA_IMAGE_BASE_URL`, `NVIDIA_IMAGE_MODEL`, `NVIDIA_IMAGE_WIDTH`, `NVIDIA_IMAGE_HEIGHT`, `NVIDIA_IMAGE_STEPS`, `NVIDIA_IMAGE_CFG_SCALE`, `NVIDIA_IMAGE_TIMEOUT_MS`, `NVIDIA_IMAGE_GENERATION_ENABLED`, `ALLOW_UNAPPROVED_AI_PRODUCT_IMAGES`, `PRODUCT_IMAGE_MAX_BYTES` |

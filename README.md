@@ -4,9 +4,9 @@
 
 Confirmly is a **multi-merchant** WhatsApp commerce platform: merchants sign
 up, register a business, add a validated settlement bank account (with a
-dedicated Monnify subaccount), and take structured WhatsApp orders that are
-paid through Monnify, verified server-side, receipted, and settled to their
-own bank account.
+resolved account name), and take structured WhatsApp orders that are paid
+through Kora, verified server-side, receipted, and paid out to their own bank
+account.
 
 > From chat to confirmed payment.
 
@@ -21,7 +21,7 @@ own bank account.
 📱 **WhatsApp:** [+234 704 486 0938](https://wa.me/2347044860938?text=Hi)  
 🌐 **Live demo:** [confirmly-alpha.vercel.app](https://confirmly-alpha.vercel.app)
 
-**Demo order script (2 min):** Send *"I need two black polo shirts, large size, delivered to Yaba."* → watch the AI extract intent → confirm → pay via Monnify sandbox → receive a verifiable receipt.
+**Demo order script (2 min):** Send *"I need two black polo shirts, large size, delivered to Yaba."* → watch the AI extract intent → confirm → pay with Kora (real money) → receive a verifiable receipt.
 
 ---
 
@@ -29,36 +29,30 @@ own bank account.
 
 ```text
 Merchant settlement bank account
-  → Monnify account-name validation (resolved name, never free-typed)
-  → Monnify subaccount creation (idempotent) → store subAccountCode
+  → Kora account-name enquiry (resolved name, never free-typed)
   → customer confirms order
-  → initialize Monnify checkout / dynamic transfer account
-  → attach merchant subAccountCode via incomeSplitConfig (split = exactly 100)
-  → customer pays the Monnify-generated account
+  → initialize Kora checkout (order total + 1% service fee)
+  → customer pays on checkout.korapay.com
   → verify payment server-to-server
-  → Monnify settles the merchant share to the registered bank account
+  → credit the merchant's wallet → merchant withdraws → Kora payout to their bank
 ```
 
-**Checkout account vs settlement account.** The account a customer pays is a
-temporary Monnify-generated checkout account. The merchant's own bank account
-is only ever a *settlement destination* — encrypted at rest, displayed
-masked, and never shown as a payment target.
+**Payment ≠ settlement.** A verified payment creates a `PENDING` settlement and
+a wallet credit. The merchant's bank account is only ever a *payout
+destination*: encrypted at rest, displayed masked, and never shown as a payment
+target.
 
-**Payment ≠ settlement.** A verified payment creates a `PENDING` settlement;
-only a Monnify settlement event or reconciliation marks it `SETTLED`.
+**Split payments.** With `KORA_SPLIT_ENABLED=true`, Kora pays the merchant's
+bank directly and nothing enters the wallet. Keep it off until Kora enables
+splits on the account.
 
-**Subaccount activation.** Confirmly runs one Monnify platform account; each
-merchant gets a subaccount. If the Monnify *Sub Account* feature is not
-enabled on the sandbox account, profiles are marked `ACTIVATION_REQUIRED`,
-merchant-routed checkout is paused (`MONNIFY_SUBACCOUNT_ENABLED=true`) or
-payments fall back to the platform account **with a visible dashboard
-warning** (`MONNIFY_SUBACCOUNT_ENABLED=false`, the default). The split config
-is never dropped silently.
+**Old payments.** Sales made before 26 December 2026 used Monnify in test mode.
+They stay in the history, but no real money moved, so they can't be withdrawn.
 
 ## Merchant onboarding
 
-`/signup` → `/onboarding`: business profile → settlement account (Monnify
-name enquiry → explicit confirmation → subaccount) → starter catalogue and
+`/signup` → `/onboarding`: business profile → settlement account (Kora
+name enquiry → explicit confirmation) → starter catalogue and
 delivery zones → WhatsApp store code. One shared WhatsApp number serves every
 store: customers send `START <STORECODE>` (or pick from a list) before
 ordering, and catalogues are never mixed.
@@ -89,10 +83,10 @@ Confirmly then:
 5. Calculates all money **server-side, in integer kobo**, from PostgreSQL.
 6. Shows a structured summary and requires explicit confirmation
    (`Confirm order · Edit order · Talk to merchant` buttons).
-7. Creates a **Monnify sandbox invoice** with a unique reference and sends
+7. Creates a **Kora checkout** with a unique reference and sends
    the secure payment link in chat.
-8. Receives Monnify's webhook, validates its **HMAC-SHA512 signature**, and
-   then **verifies the transaction directly with Monnify's API**.
+8. Receives Kora's webhook, validates its **HMAC-SHA256 signature**, and
+   then **verifies the transaction directly with Kora's API**.
 9. Marks the order `PAID` **only after server-side verification** — a
    screenshot, redirect, chat claim or success-page visit can never do it.
 10. Issues a public, verifiable receipt (256-bit token + QR code) and sends
@@ -116,9 +110,9 @@ flowchart LR
     ENGINE -->|free text only| NIM[NVIDIA NIM\nintent extraction]
     NIM -->|Zod-validated intent| ENGINE
     ENGINE --> DB[(PostgreSQL\nsource of truth)]
-    ENGINE -->|confirmed order| MNFY[Monnify sandbox\ninvoice + checkout]
-    MNFY -->|signed webhook| MW[/api/webhooks/monnify/]
-    MW -->|verify server-to-server| MNFY
+    ENGINE -->|confirmed order| KORA[Kora\ncheckout + payouts]
+    KORA -->|signed webhook| MW[/api/webhooks/kora/]
+    MW -->|verify server-to-server| KORA
     MW -->|verified PAID| DB
     DB --> RCPT[Public receipt\n+ QR verification]
     DB --> DASH[Merchant dashboard]
@@ -128,13 +122,13 @@ flowchart LR
 **Rules the architecture enforces**
 
 - PostgreSQL is the source of truth for customers, conversations, orders,
-  payments and events; Monnify is the source of truth for payment state;
+  payments and events; Kora is the source of truth for payment state;
   WhatsApp is only a channel.
 - The AI proposes intent; server code validates and decides. The intent
   schema has **no money fields**, so an invented price is unrepresentable.
 - Every webhook is authenticated, idempotent and auditable.
 - Confirmed order items store immutable name/price snapshots.
-- No client component talks to Meta, NVIDIA or Monnify.
+- No client component talks to Meta, NVIDIA or Kora.
 
 ## Features
 
@@ -162,7 +156,7 @@ flowchart LR
 
 Next.js 15 (App Router, strict TypeScript) · Tailwind CSS 4 · PostgreSQL ·
 Prisma 6 · Zod · jose + bcryptjs (sessions) · NVIDIA NIM (OpenAI-compatible)
-· Meta WhatsApp Cloud API · Monnify sandbox · qrcode · Vitest · Playwright ·
+· Meta WhatsApp Cloud API · Kora · qrcode · Vitest · Playwright ·
 Vercel + Prisma Postgres.
 
 ## Repository structure
@@ -178,7 +172,7 @@ app/
   api/
     health/              liveness + safe integration diagnostics
     webhooks/whatsapp/   GET challenge, POST signed inbound events
-    webhooks/monnify/    POST signed payment events
+    webhooks/kora/       POST signed payment events
     whatsapp/test/       admin-only test send
     orders/[id]/confirm  fulfilment progression
     orders/[id]/invoice  fresh invoice (new unique reference)
@@ -189,7 +183,7 @@ components/              UI primitives + logo
 lib/
   ai/                    NIM client, strict Zod schema, fallback parser
   whatsapp/              signature check, payload parsing, send client
-  monnify/               auth token cache, invoice/verify client, signature
+  kora/                  checkout/verify client, banks, transfers, signature
   orders/                matching, conversation engine, drafts, audit, summaries
   payments/              payment service (the ONLY path to PAID), webhook processor
   auth.ts · db.ts · env.ts · logger.ts · money.ts · rate-limit.ts · receipts.ts
@@ -207,7 +201,7 @@ tests/                   unit / integration / e2e / fixtures
   [Prisma Postgres](https://www.prisma.io/postgres))
 - Meta developer app with WhatsApp product (test number is fine)
 - NVIDIA API key (build.nvidia.com)
-- Monnify sandbox account (API key, secret key, contract code)
+- Kora account (secret key and public key; test keys are fine)
 
 ### Local setup
 
@@ -247,8 +241,6 @@ Names only — values live in `.env.local` (git-ignored) or Vercel.
 | `DATABASE_URL` | PostgreSQL connection string (unquoted) |
 | `AUTH_SECRET` | Session JWT signing key (32 random bytes) |
 | `ENCRYPTION_KEY` | AES-256-GCM key for settlement bank details at rest |
-| `MONNIFY_SUBACCOUNT_ENABLED` | `true` = merchant-routed checkout via subaccounts |
-| `MONNIFY_PLATFORM_FEE_PERCENT` | Platform fee (MVP default 0) |
 | `RECEIPT_TOKEN_SECRET` | Receipt token MAC key |
 | `DEMO_MERCHANT_EMAIL` / `DEMO_MERCHANT_PASSWORD` | Seeded dashboard login |
 | `WHATSAPP_ACCESS_TOKEN` | Meta Graph API token |
@@ -259,7 +251,8 @@ Names only — values live in `.env.local` (git-ignored) or Vercel.
 | `WHATSAPP_GRAPH_VERSION` | e.g. `v23.0` |
 | `WHATSAPP_PUBLIC_NUMBER` | Display number for wa.me links (not a secret) |
 | `NVIDIA_API_KEY` / `NVIDIA_BASE_URL` / `NVIDIA_ORDER_MODEL` | NIM extraction |
-| `MONNIFY_BASE_URL` / `MONNIFY_API_KEY` / `MONNIFY_SECRET_KEY` / `MONNIFY_CONTRACT_CODE` | Payments (contract code ≠ wallet account number!) |
+| `KORA_SECRET_KEY` / `KORA_PUBLIC_KEY` | Payments; the key decides test or live mode |
+| `FIXIE_URL` | Fixed-IP proxy for Kora, which only accepts whitelisted IPs |
 | `DEMO_MODE` | `true` only for fixture-based review — shows a banner |
 | `ADMIN_EMAILS` | Comma-separated emails granted the `/admin` platform console (blank = disabled) |
 | `NUDGE_ENABLED` | `true` enables the hourly abandoned-order nudge (sends real messages; off by default) |
@@ -288,17 +281,12 @@ Names only — values live in `.env.local` (git-ignored) or Vercel.
    transient retries, one JSON-repair attempt, and a deterministic fallback
    parser when the service is unavailable.
 
-**Monnify sandbox**
+**Kora**
 
-1. app.monnify.com (sandbox) → Settings → API Keys: API key (`MK_TEST_…`),
-   secret key, and **contract code** (from Contracts — *not* the wallet
-   account number).
-2. Settings → Webhooks: set the transaction-completion webhook to
-   `https://<your-domain>/api/webhooks/monnify`.
-3. To simulate a bank transfer in sandbox, use Monnify's bank-transfer
-   simulator on the checkout page (or pay the dynamic account with the
-   sandbox tools). Card testing works with Monnify's published test cards.
-   **No real money moves in sandbox.**
+1. merchant.korapay.com → Settings → API Configuration: copy the secret key and
+   public key. Use test keys (`sk_test_…`) for development: no real money moves.
+2. Set the webhook URL to `https://<your-domain>/api/webhooks/kora`.
+3. Live keys only accept whitelisted IPs, so production needs `FIXIE_URL`.
 
 ### Tests
 
@@ -334,11 +322,11 @@ callbacks above.
 2. In WhatsApp, message the business number:
    *“I need two black polo shirts, large size, delivered to Yaba.”*
 3. Watch the bot reply with the NGN 26,500 summary → tap **Confirm order** →
-   receive the Monnify payment link.
-4. Pay in the sandbox (bank-transfer simulator). Within seconds the webhook
+   receive the Kora payment link.
+4. Pay on the Kora checkout. Within seconds the webhook
    is verified and the receipt link arrives in chat.
 5. Try to cheat: send *“I have paid, see the screenshot.”* → Confirmly
-   explains screenshots are never accepted and checks Monnify directly.
+   explains screenshots are never accepted and checks Kora directly.
 6. Open the receipt link → scan the QR → **VALID CONFIRMLY RECEIPT**. Change
    one character of the token → **RECEIPT NOT VALID**.
 7. Dashboard → the order's timeline shows every step, and (as a platform
@@ -348,8 +336,6 @@ callbacks above.
 
 - **Meta test numbers** only deliver to verified test recipients, and
   free-form messages require an open 24-hour session window.
-- **Sandbox only:** Monnify payment states are simulated; going live needs a
-  KYC'd Monnify account and a production contract code.
 - Single-merchant webhook routing: inbound WhatsApp events are routed to the
   first merchant (the seeded demo shop). Multi-number routing would key on
   `phone_number_id` per merchant.
@@ -363,7 +349,7 @@ See [SECURITY.md](SECURITY.md). Highlights: signed webhooks (401 on
 mismatch), idempotent event handling, server-only secrets with a pre-push
 scanner, bcrypt + HTTP-only JWT sessions, merchant-scoped queries,
 high-entropy receipt tokens, and **the no-screenshot payment rule** — only a
-verified Monnify server response can mark an order paid.
+verified Kora server response can mark an order paid.
 
 ## Team
 

@@ -73,11 +73,11 @@ await check("WhatsApp webhook POST rejects unsigned payloads (401)", async () =>
   return r.status === 401 || r.status === 503;
 });
 
-await check("Monnify webhook POST rejects unsigned payloads (401)", async () => {
-  const r = await fetch(`${base}/api/webhooks/monnify`, {
+await check("Kora webhook POST rejects unsigned payloads (401)", async () => {
+  const r = await fetch(`${base}/api/webhooks/kora`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ eventType: "X", eventData: {} }),
+    body: JSON.stringify({ event: "X", data: {} }),
     redirect: "manual",
   });
   return r.status === 401 || r.status === 503;

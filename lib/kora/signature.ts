@@ -3,7 +3,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 /**
  * Validates Kora's `x-korapay-signature` header.
  *
- * Unlike Monnify (HMAC-SHA512 over the raw body), Kora signs ONLY the `data`
+ * Kora signs ONLY the `data`
  * object: HMAC-SHA256, hex, keyed with the secret key, over
  * `JSON.stringify(body.data)` — exactly as Kora's Node sample does.
  * https://developers.korapay.com/docs/webhooks

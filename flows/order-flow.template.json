@@ -700,7 +700,7 @@
         },
         "checkout_url": {
           "type": "string",
-          "__example__": "https://sandbox.sdk.monnify.com/checkout/example"
+          "__example__": "https://www.confirmliy.com/pay/CFY-EXAMPLE"
         }
       },
       "layout": {

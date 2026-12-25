@@ -50,7 +50,7 @@ PostgreSQL. See [`lib/whatsapp/flow-screens.ts`](../lib/whatsapp/flow-screens.ts
   public key; an unknown/expired token returns **427**; a bad signature **432**.
 - On completion the submitted payload carries only the `flow_token`. The order is
   rebuilt from the server-resolved session state and handed to the existing order
-  engine, so the Monnify checkout path is unchanged. The session is marked
+  engine, so the checkout path is unchanged. The session is marked
   consumed so a replayed token cannot re-submit.
 
 ## Environment variables

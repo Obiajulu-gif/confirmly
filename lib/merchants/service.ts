@@ -2,11 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { encryptString, maskAccountNumber } from "@/lib/crypto";
 import { recordAudit } from "@/lib/orders/audit";
-import { ensureSubaccount, type SubaccountResult } from "@/lib/monnify/subaccounts";
-import {
-  activeGateway,
-  validateSettlementAccount as resolveAccountWithProvider,
-} from "@/lib/payments/gateway";
+import { validateSettlementAccount as resolveAccountWithProvider } from "@/lib/payments/gateway";
 
 /** Business registration + settlement-account lifecycle. */
 
@@ -102,7 +98,7 @@ export interface SettlementValidation {
   message?: string;
 }
 
-/** Step A: resolve the account name with Monnify (nothing stored yet). */
+/** Step A: resolve the account name with Kora (nothing stored yet). */
 export async function validateSettlementAccount(
   accountNumber: string,
   bankCode: string
@@ -117,103 +113,28 @@ export async function validateSettlementAccount(
 export interface SaveSettlementResult {
   profileId: string;
   accountName: string | null;
-  subaccountStatus: "ACTIVE" | "ACTIVATION_REQUIRED" | "FAILED" | "NOT_CREATED";
-  active: boolean;
-  message?: string;
+  message: string;
 }
 
 /**
- * Step B: after the merchant explicitly confirms the RESOLVED name, store the
- * profile (account number encrypted, masked for display) and create the
- * Monnify subaccount idempotently. Any previous profile is preserved as
- * history and marked REPLACED.
+ * Step B: after the merchant confirms the resolved name, store the account
+ * (number encrypted, masked for display). It then waits for a platform admin to
+ * add it in Kora's dashboard (lib/merchants/kora-accounts.ts). The account in
+ * use stays active until then, so changing banks never interrupts a shop.
  */
 export async function saveSettlementAccount(input: {
   merchantId: string;
   bankCode: string;
   bankName: string;
   accountNumber: string;
-  resolvedAccountName: string | null;
   actorEmail: string;
 }): Promise<SaveSettlementResult> {
-  const digits = input.accountNumber.replace(/\D/g, "");
-  if (!/^\d{10}$/.test(digits)) {
+  const { merchantId } = input;
+  const accountNumber = input.accountNumber.replace(/\D/g, "");
+  if (!/^\d{10}$/.test(accountNumber)) {
     throw new MerchantServiceError("Account number must be 10 digits.");
   }
-  const merchant = await prisma.merchant.findUniqueOrThrow({
-    where: { id: input.merchantId },
-  });
 
-  if (activeGateway() === "KORA") {
-    return saveKoraSettlementAccount(merchant.id, digits, input);
-  }
-
-  // Preserve history: retire any previous profile.
-  await prisma.merchantPaymentProfile.updateMany({
-    where: { merchantId: merchant.id, active: true },
-    data: { active: false, subaccountStatus: "REPLACED" },
-  });
-
-  // A per-merchant subaccount routes settlement to the merchant.
-  const sub: SubaccountResult = await ensureSubaccount({
-    bankCode: input.bankCode,
-    accountNumber: digits,
-    email: merchant.supportEmail ?? merchant.email,
-    splitPercentage: 100,
-  });
-
-  const profile = await prisma.merchantPaymentProfile.create({
-    data: {
-      merchantId: merchant.id,
-      bankCode: input.bankCode,
-      bankName: input.bankName.slice(0, 100),
-      accountNumberEnc: encryptString(digits),
-      accountNumberMasked: maskAccountNumber(digits),
-      accountName: input.resolvedAccountName,
-      validationStatus: input.resolvedAccountName
-        ? "VALIDATED"
-        : "PENDING_VALIDATION",
-      lastValidatedAt: input.resolvedAccountName ? new Date() : null,
-      subAccountCode:
-        sub.status === "ACTIVE" && sub.subAccountCode ? sub.subAccountCode : null,
-      subaccountStatus: sub.status,
-      splitPercentage: 100,
-      // Active (checkout-ready) only after a successful subaccount creation.
-      active: sub.status === "ACTIVE",
-    },
-  });
-
-  await recordAudit({
-    merchantId: merchant.id,
-    event: "Settlement account saved",
-    actor: "MERCHANT",
-    metadata: {
-      by: input.actorEmail,
-      bank: input.bankName,
-      masked: profile.accountNumberMasked,
-      subaccountStatus: sub.status,
-    },
-  });
-
-  return {
-    profileId: profile.id,
-    accountName: profile.accountName,
-    subaccountStatus: sub.status,
-    active: profile.active,
-    message: sub.status === "ACTIVE" ? undefined : sub.message,
-  };
-}
-
-/**
- * Kora: the account waits for a platform admin to add it in Kora's dashboard
- * (lib/merchants/kora-accounts.ts). The account in use stays active until then,
- * so changing banks never interrupts a shop.
- */
-async function saveKoraSettlementAccount(
-  merchantId: string,
-  accountNumber: string,
-  input: { bankCode: string; bankName: string; actorEmail: string }
-): Promise<SaveSettlementResult> {
   // The admin relies on this name to approve the account, so ask the bank
   // again here: the name in the submitted form could have been edited.
   const check = await validateSettlementAccount(accountNumber, input.bankCode);
@@ -262,8 +183,6 @@ async function saveKoraSettlementAccount(
   return {
     profileId: profile.id,
     accountName: profile.accountName,
-    subaccountStatus: "NOT_CREATED",
-    active: false,
     message:
       "We're setting this account up. Any account you already use keeps working until it's ready.",
   };

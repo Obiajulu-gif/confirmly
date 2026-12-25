@@ -114,6 +114,7 @@ enum FulfilmentStatus {
 }
 
 enum PaymentProvider {
+  /// History only: test-mode payments from before Kora. Never used for new ones.
   MONNIFY
   KORA
   DEMO
@@ -132,6 +133,7 @@ enum PaymentState {
 
 enum WebhookProvider {
   WHATSAPP
+  /// History only.
   MONNIFY
   KORA
 }
@@ -403,7 +405,7 @@ model MerchantPaymentProfile {
   accountNumberEnc    String
   accountNumberMasked String
   /**
-   * Name resolved by Monnify account enquiry — never free-typed.
+   * Name resolved by bank account enquiry — never free-typed.
    */
   accountName         String?
   validationStatus    PaymentProfileStatus @default(PENDING_VALIDATION)
@@ -796,7 +798,7 @@ model Payment {
   id                      String          @id @default(cuid())
   orderId                 String          @unique
   order                   Order           @relation(fields: [orderId], references: [id], onDelete: Cascade)
-  provider                PaymentProvider @default(MONNIFY)
+  provider                PaymentProvider @default(KORA)
   state                   PaymentState    @default(CREATED)
   invoiceReference        String          @unique
   paymentReference        String?         @unique

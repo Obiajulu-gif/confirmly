@@ -1,5 +1,8 @@
 # Kora migration plan (Monnify → Kora)
 
+> **Done on 26 December 2026.** Kora is the only provider and the Monnify code is
+> gone. This plan is kept as a record; file names below may no longer exist.
+
 > **Decision (12 Dec 2026): option A, split payments.** Kora settles each sale to
 > the merchant's own bank account. See [KORA_SPLIT_ACCOUNTS_PLAN.md](KORA_SPLIT_ACCOUNTS_PLAN.md).
 > Option B below (Confirmly wallet and payouts) is no longer the plan; it is only

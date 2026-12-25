@@ -28,7 +28,6 @@ const tag = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}
 const TOTAL = 1_000_000; // ₦10,000
 const FEE = 10_000; // 1% = ₦100
 const ENV = {
-  PAYMENT_PROVIDER: "KORA",
   DEMO_MODE: "false",
   KORA_SECRET_KEY: "sk_test_fake",
   KORA_BASE_URL: "https://kora.test",
@@ -413,6 +412,23 @@ describe("payouts to merchants", () => {
     await rejectWithdrawal(id, "test clean-up");
     await prisma.walletLedgerEntry.deleteMany({
       where: { businessId, type: "PAYMENT_CREDIT", paymentId: null },
+    });
+  });
+});
+
+describe("old test-mode sales", () => {
+  it("stay in the history but can't be withdrawn", async () => {
+    const { walletSummary } = await import("@/lib/business/service");
+    const before = (await walletSummary(businessId)).availableKobo;
+    const order = await paidOrder();
+    await prisma.payment.update({
+      where: { orderId: order.id },
+      data: { provider: "MONNIFY" },
+    });
+    expect((await walletSummary(businessId)).availableKobo).toBe(before);
+    await expect(ask(before + 1)).rejects.toThrow(/exceeds the available/);
+    await prisma.walletLedgerEntry.deleteMany({
+      where: { businessId, type: "PAYMENT_CREDIT", paymentId: (await prisma.payment.findUniqueOrThrow({ where: { orderId: order.id } })).id },
     });
   });
 });

@@ -6,7 +6,6 @@ import { requireMerchantRole } from "@/lib/authz/business-access";
 import { prisma } from "@/lib/db";
 import { formatNaira, nairaAmountToKobo } from "@/lib/money";
 import { MAX_PAYOUT_KOBO, MIN_PAYOUT_KOBO, PAYOUT_FEE_KOBO } from "@/lib/payments/fees";
-import { activeGateway } from "@/lib/payments/gateway";
 import { autoSendWithdrawal } from "@/lib/payments/kora-transfers";
 import { requestWithdrawal, WithdrawalError } from "@/lib/business/service";
 
@@ -29,35 +28,28 @@ export async function requestWithdrawalAction(
   const parsed = schema.safeParse({ amountNaira: formData.get("amountNaira") });
   if (!parsed.success) return { error: "Enter a valid amount.", ok: false };
 
-  const usesKora = activeGateway() === "KORA";
   const amountKobo = nairaAmountToKobo(parsed.data.amountNaira);
   // The account in use, else the most recent one. Kora pays real money out, so
   // it needs an account whose holder's name came from the bank.
   const profile = await prisma.merchantPaymentProfile.findFirst({
     where: {
       merchant: { businessId: session.businessId },
-      ...(usesKora
-        ? {
-            accountName: { not: null },
-            subaccountStatus: { not: "REPLACED" },
-            OR: [{ koraStatus: null }, { koraStatus: { not: "PROBLEM" } }],
-          }
-        : {}),
+      accountName: { not: null },
+      subaccountStatus: { not: "REPLACED" },
+      OR: [{ koraStatus: null }, { koraStatus: { not: "PROBLEM" } }],
     },
     orderBy: [{ active: "desc" }, { createdAt: "desc" }],
     select: { id: true, accountNumberMasked: true, bankName: true },
   });
-  if (usesKora) {
-    if (!profile) {
-      return { error: "Add your bank account under Settlement first.", ok: false };
-    }
-    const payoutKobo = amountKobo - PAYOUT_FEE_KOBO;
-    if (payoutKobo < MIN_PAYOUT_KOBO || payoutKobo > MAX_PAYOUT_KOBO) {
-      return {
-        error: `Withdraw between ${formatNaira(MIN_PAYOUT_KOBO + PAYOUT_FEE_KOBO)} and ${formatNaira(MAX_PAYOUT_KOBO + PAYOUT_FEE_KOBO)}.`,
-        ok: false,
-      };
-    }
+  if (!profile) {
+    return { error: "Add your bank account under Settlement first.", ok: false };
+  }
+  const payoutKobo = amountKobo - PAYOUT_FEE_KOBO;
+  if (payoutKobo < MIN_PAYOUT_KOBO || payoutKobo > MAX_PAYOUT_KOBO) {
+    return {
+      error: `Withdraw between ${formatNaira(MIN_PAYOUT_KOBO + PAYOUT_FEE_KOBO)} and ${formatNaira(MAX_PAYOUT_KOBO + PAYOUT_FEE_KOBO)}.`,
+      ok: false,
+    };
   }
 
   let withdrawalId: string;
@@ -66,11 +58,9 @@ export async function requestWithdrawalAction(
       businessId: session.businessId,
       userId: session.userId,
       amountKobo,
-      payoutProfileId: profile?.id,
-      feeKobo: usesKora ? PAYOUT_FEE_KOBO : 0,
-      destinationMasked: profile
-        ? `${profile.bankName} ••${profile.accountNumberMasked.slice(-4)}`
-        : null,
+      payoutProfileId: profile.id,
+      feeKobo: PAYOUT_FEE_KOBO,
+      destinationMasked: `${profile.bankName} ••${profile.accountNumberMasked.slice(-4)}`,
     }));
   } catch (err) {
     return {
@@ -78,7 +68,7 @@ export async function requestWithdrawalAction(
       ok: false,
     };
   }
-  if (usesKora) await autoSendWithdrawal(withdrawalId);
+  await autoSendWithdrawal(withdrawalId);
   revalidatePath("/dashboard/withdrawals");
   const saved = await prisma.withdrawal
     .findUnique({ where: { id: withdrawalId }, select: { status: true } })

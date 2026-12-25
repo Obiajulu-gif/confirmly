@@ -831,7 +831,7 @@ async function sendQuantityOptions(
  * flow_token — every price, quantity, variant and delivery value was resolved
  * server-side by the data-exchange endpoint and stored on the session, so we
  * rebuild the order from PostgreSQL and hand it to the existing engine (which
- * re-grounds it against the catalogue and drives the unchanged Monnify path).
+ * re-grounds it against the catalogue and drives the unchanged payment path).
  */
 async function handleFlowReply(
   message: ParsedInboundMessage
@@ -889,7 +889,7 @@ async function handleFlowReply(
 
   // Build a fully server-resolved, matched draft straight from the cart — no
   // English-sentence round-trip through the AI. The engine re-grounds it
-  // against the catalogue and drives the unchanged summary → confirm → Monnify
+  // against the catalogue and drives the unchanged summary → confirm → payment
   // path (prices and stock are re-checked from PostgreSQL there).
   const isPickup = (state.deliveryZoneName ?? "").toLowerCase().includes("pickup");
   const draft: Draft = {

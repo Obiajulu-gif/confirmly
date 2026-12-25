@@ -1,5 +1,5 @@
 /**
- * Provider-neutral payment types. Every gateway (Monnify, Kora) normalises
+ * Provider-neutral payment types. Kora's client normalises
  * its responses into these shapes so `lib/payments/service.ts` never needs to
  * know which provider it is talking to.
  *
@@ -7,11 +7,11 @@
  * exactly once, in the payment service, via `nairaAmountToKobo`.
  */
 
-export type GatewayId = "MONNIFY" | "KORA";
+export type GatewayId = "KORA";
 
-/** True for real gateways whose payments can be verified (i.e. not DEMO). */
+/** True for payments we can verify: not DEMO, nor old test-mode ones. */
 export function isGateway(provider: string | null | undefined): provider is GatewayId {
-  return provider === "MONNIFY" || provider === "KORA";
+  return provider === "KORA";
 }
 
 /** Provider name for the payment screen, the only place we name one. */

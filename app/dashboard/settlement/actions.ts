@@ -34,8 +34,8 @@ const schema = z.object({
 });
 
 /**
- * Replacing a settlement account requires reauthentication, re-runs Monnify
- * validation, recreates the subaccount, preserves the old profile as
+ * Replacing a settlement account requires reauthentication, re-runs the
+ * bank name check, preserves the old profile as
  * history, and records an audit event (inside the service).
  */
 export async function replaceAccountAction(
@@ -83,18 +83,13 @@ export async function replaceAccountAction(
       bankCode: bankCode ?? "",
       bankName: nameParts.join("|"),
       accountNumber: parsed.data.accountNumber,
-      resolvedAccountName:
-        validation.status === "VALIDATED" ? (validation.accountName ?? null) : null,
       actorEmail: session.email,
     });
     revalidatePath("/dashboard/settlement");
     return {
       error: null,
       resolvedAccountName: result.accountName,
-      notice:
-        result.subaccountStatus === "ACTIVE"
-          ? null
-          : (result.message ?? "Subaccount is not active yet."),
+      notice: result.message,
       done: true,
     };
   } catch (err) {

@@ -44,7 +44,7 @@ import type { Conversation, Customer, Prisma } from "@prisma/client";
 /**
  * Conversation engine. Deterministic commands and interactive replies are
  * handled without AI; NVIDIA NIM is only consulted for free text. All money
- * comes from the database, all payment state from Monnify.
+ * comes from the database, all payment state from Kora.
  */
 
 // Deterministic text commands (checked before any AI call).
@@ -919,7 +919,7 @@ function activeProducts(merchantId: string): Promise<ProductWithVariants[]> {
  * already resolved every item, variant, price and delivery value from
  * PostgreSQL, so we hand a fully-matched draft to recalcAndRespond, which
  * re-grounds it against the catalogue and drives the unchanged summary →
- * confirm → Monnify path — no AI and no free-text round-trip.
+ * confirm → payment path — no AI and no free-text round-trip.
  */
 export async function presentFlowOrder(
   merchantId: string,
@@ -1865,7 +1865,7 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
     });
   }
 
-  // Create the Monnify payment request and send the link.
+  // Create the payment request and send the link.
   try {
     const { payment, checkoutUrl, virtualAccount } = await createPaymentForOrder(
       order.id

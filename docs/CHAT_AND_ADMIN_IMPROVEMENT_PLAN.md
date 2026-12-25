@@ -50,7 +50,7 @@ processScopedMessage()  →  handleText() / handleInteractiveReply()
         │  in-chat onboarding (name, default delivery zone)
         │  free text → extractOrderIntent() (NVIDIA NIM, catalogue-grounded)
         ▼
-recalcAndRespond()  → one clarification at a time → summary → confirm → Monnify
+recalcAndRespond()  → one clarification at a time → summary → confirm → payment
 ```
 
 **State lives in:** `WaSession` (which store a WhatsApp user is in), `Conversation` (`state`, `automationMode`, `draft` JSON, `pendingQuestion`), `Customer` (name, `defaultAddress`).

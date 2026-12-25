@@ -8,7 +8,7 @@ export const runtime = "nodejs";
 /**
  * Merchant fulfilment progression. PAID → FULFILLING → COMPLETED, and
  * NEEDS_ATTENTION → FULFILLING after explicit review. Payment state itself is
- * untouchable here — only verified Monnify responses change it.
+ * untouchable here — only verified Kora responses change it.
  */
 export async function POST(
   _request: NextRequest,

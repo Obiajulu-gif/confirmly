@@ -121,11 +121,11 @@ describe("payment link message", () => {
     expect(text).toContain("processing fee is added at checkout");
   });
 
-  it("has no fee line for Monnify, and never names a provider in chat", () => {
-    const monnify = buildPaymentLinkText(550_000, "CFY-TEST", "https://pay.example", "MONNIFY");
+  it("has no fee line on demo orders, and never names a provider in chat", () => {
+    const demo = buildPaymentLinkText(550_000, "CFY-TEST", "https://pay.example", "DEMO");
     const kora = buildPaymentLinkText(550_000, "CFY-TEST", "https://pay.example", "KORA");
-    expect(monnify).not.toContain("processing fee");
-    expect(monnify + kora).not.toMatch(/Kora|Monnify/);
+    expect(demo).not.toContain("processing fee");
+    expect(demo + kora).not.toMatch(/Kora/);
   });
 });
 

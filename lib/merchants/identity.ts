@@ -3,13 +3,12 @@ import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { checkIdentity, type IdentityType } from "@/lib/kora/identity";
 import { logger } from "@/lib/logger";
-import { activeGateway } from "@/lib/payments/gateway";
 
 /** Each check costs money and a wrong guess could probe someone's BVN. */
 export const MAX_IDENTITY_CHECKS_PER_DAY = 5;
 
 export function identityRequired(): boolean {
-  return env().KORA_IDENTITY_ENABLED && activeGateway() === "KORA";
+  return env().KORA_IDENTITY_ENABLED;
 }
 
 export async function isIdentityVerified(userId: string): Promise<boolean> {

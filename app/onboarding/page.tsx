@@ -12,7 +12,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { getBusinessSession } from "@/lib/authz/business-access";
-import { activeGateway, getSettlementBanks } from "@/lib/payments/gateway";
+import { getSettlementBanks } from "@/lib/payments/gateway";
 import type { Bank } from "@/lib/payments/types";
 import { embeddedSignupConfigured } from "@/lib/whatsapp/embedded-signup";
 import { CONNECT_OPEN_TO_ALL } from "@/lib/whatsapp/signup-events";
@@ -112,7 +112,6 @@ export default async function OnboardingPage() {
       : null;
   const ownerName = splitName(owner?.name ?? "");
   const profile = merchant?.paymentProfiles[0] ?? null;
-  const usesKora = activeGateway() === "KORA";
   const waNumber = env().WHATSAPP_PUBLIC_NUMBER?.replace(/\D/g, "") ?? "";
   const waLink =
     merchant && waNumber
@@ -221,16 +220,11 @@ export default async function OnboardingPage() {
                 Start with sample products and Lagos delivery areas. You can change
                 them later.
               </p>
-              {usesKora && profile && profile.koraStatus !== "READY" ? (
+              {profile && profile.koraStatus !== "READY" ? (
                 <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
                   {profile.koraStatus === "PROBLEM"
                     ? `There's a problem with your bank account: ${profile.koraProblem ?? "check your details"}. You can change it under Money, then Bank account.`
                     : "We're setting up your bank account for payouts. You can keep going with your store."}
-                </p>
-              ) : null}
-              {!usesKora && profile && profile.subaccountStatus !== "ACTIVE" ? (
-                <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
-                  We&apos;re still setting up your bank account. You can keep going.
                 </p>
               ) : null}
               <form action={starterCatalogueAction}>

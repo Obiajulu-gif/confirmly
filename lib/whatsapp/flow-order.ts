@@ -7,7 +7,6 @@ import { calculateOrderTotal } from "@/lib/money";
 import { generateOrderReference } from "@/lib/references";
 import { CheckoutBlockedError, createPaymentForOrder } from "@/lib/payments/service";
 import { buildPaymentLinkText } from "@/lib/orders/summary";
-import { activeGateway } from "@/lib/payments/gateway";
 import { sendToCustomer } from "@/lib/orders/outbound";
 import { AUDIT, recordAudit } from "@/lib/orders/audit";
 import { readFlowState, updateFlowSession } from "@/lib/whatsapp/flow-session";
@@ -25,7 +24,7 @@ export interface FlowOrderResult {
 
 /**
  * Places the order from a Flow session's server-resolved cart and creates the
- * Monnify payment, returning the checkout link. Prices are RE-READ from
+ * payment, returning the checkout link. Prices are RE-READ from
  * PostgreSQL at this moment (never trusting the cart's cached values); the
  * cached snapshot is only a fallback if a product vanished mid-flow. The
  * payment link is also sent to the chat as a durable backup, and the session is
@@ -133,12 +132,12 @@ export async function finalizeFlowOrder(
       .catch(() => {});
   }
 
-  // Create the Monnify payment. Never let a payment hiccup lose the order — the
+  // Create the payment. Never let a payment hiccup lose the order — the
   // /pay page can retry — so fall back to the app checkout URL on failure.
   const fallbackUrl = `${env().APP_URL.replace(/\/$/, "")}/pay/${order.reference}`;
   let checkoutUrl = fallbackUrl;
   let virtualAccount: FlowOrderResult["virtualAccount"] = null;
-  let provider: string = activeGateway();
+  let provider: string = "KORA";
   let serviceFeeKobo = 0;
   let blockedReason: string | null = null;
   try {

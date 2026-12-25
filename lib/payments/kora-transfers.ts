@@ -49,8 +49,8 @@ async function lockBusiness(tx: TxClient, businessId: string): Promise<void> {
 
 /**
  * What this business has earned through Kora and not yet been sent. Older
- * Monnify sales are in the same wallet, but that money isn't in our Kora
- * balance (and may already have been paid out), so Kora must never send it.
+ * Monnify sales are in the same ledger, but they were test mode, so Kora must
+ * never send that money.
  */
 async function koraFundsKobo(tx: TxClient, businessId: string): Promise<number> {
   const [row] = await tx.$queryRaw<Array<{ kobo: bigint | null }>>`

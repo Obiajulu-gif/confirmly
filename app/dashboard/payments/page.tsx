@@ -1,9 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { TriangleAlert } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { activeGateway } from "@/lib/payments/gateway";
-import { env } from "@/lib/env";
 import { formatNaira } from "@/lib/money";
 import { MONEY_TABS, SectionTabs } from "@/components/section-tabs";
 import { Badge, Card, EmptyState, stateLabel, stateTone } from "@/components/ui";
@@ -75,25 +72,11 @@ export default async function PaymentsPage({
       })
     ).map((entry) => entry.paymentId)
   );
-  const usesKora = activeGateway() === "KORA";
-  const subaccountsEnabled = env().MONNIFY_SUBACCOUNT_ENABLED;
-  const platformRouted = payments.filter(
-    (p) => p.routedToPlatform && p.provider === "MONNIFY"
-  ).length;
 
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight text-ink-900">Money</h1>
       <SectionTabs label="Money" tabs={MONEY_TABS} />
-
-      {(!usesKora && !subaccountsEnabled) || platformRouted > 0 ? (
-        <div className="flex items-start gap-3 rounded-card border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">
-          <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0" aria-hidden />
-          <p>
-            Confirmly is holding your payments for now. Withdraw them under Withdrawals.
-          </p>
-        </div>
-      ) : null}
 
       <Card>
         <form method="GET" className="flex flex-col gap-3 sm:flex-row">

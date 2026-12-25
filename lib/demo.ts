@@ -7,7 +7,7 @@ import { generateOrderReference, generateInvoiceReference, generateReceiptToken 
  * Demo fixtures — used ONLY by the protected demo reset action. Demo orders
  * are tagged so they can be wiped and re-created without touching real data.
  * Demo payments use provider DEMO and can never be confused with verified
- * Monnify transactions.
+ * Kora transactions.
  */
 
 export const DEMO_TAG = "[DEMO]";

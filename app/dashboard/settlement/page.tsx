@@ -3,10 +3,9 @@ import { Landmark } from "lucide-react";
 import { getMerchantSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { MERCHANT_STATUS, koraSetupStatus } from "@/lib/merchants/kora-status";
-import { activeGateway, getSettlementBanks } from "@/lib/payments/gateway";
+import { getSettlementBanks } from "@/lib/payments/gateway";
 import type { Bank } from "@/lib/payments/types";
 import { Badge, Card, EmptyState } from "@/components/ui";
-import type { SubaccountStatus } from "@prisma/client";
 import { MONEY_TABS, SectionTabs } from "@/components/section-tabs";
 import { ReplaceAccountForm } from "./replace-form";
 
@@ -24,24 +23,6 @@ const FALLBACK_BANKS: Bank[] = [
   { name: "Zenith Bank", code: "057" },
 ];
 
-const ACCOUNT_STATUS: Record<SubaccountStatus, string> = {
-  NOT_CREATED: "Not set up yet",
-  ACTIVATION_REQUIRED: "Not active yet",
-  ACTIVE: "Ready",
-  FAILED: "Problem",
-  REPLACED: "Replaced",
-};
-
-function statusTone(
-  status: string
-): "success" | "warning" | "danger" | "neutral" {
-  if (status === "ACTIVE" || status === "VALIDATED") return "success";
-  if (status === "ACTIVATION_REQUIRED" || status === "PENDING_VALIDATION")
-    return "warning";
-  if (status === "FAILED" || status === "VALIDATION_FAILED") return "danger";
-  return "neutral";
-}
-
 export default async function SettlementPage() {
   const session = await getMerchantSession();
   if (!session) redirect("/login");
@@ -50,21 +31,17 @@ export default async function SettlementPage() {
     where: { merchantId: session.merchantId },
     orderBy: { createdAt: "desc" },
   });
-  const usesKora = activeGateway() === "KORA";
-  // Kora: show the newest account (the one being set up, or in use when READY).
+  // Show the newest account (the one being set up, or in use when READY).
   // A previous READY account keeps receiving money until that one is approved.
   const active =
-    (usesKora
-      ? profiles.find((p) => p.subaccountStatus !== "REPLACED")
-      : profiles.find((p) => p.active)) ??
+    profiles.find((p) => p.subaccountStatus !== "REPLACED") ??
     profiles[0] ??
     null;
-  const koraStatus = usesKora && active ? koraSetupStatus(active) : null;
-  const stillUsed = usesKora
-    ? (profiles.find(
-        (p) => p.active && p.koraStatus === "READY" && p.id !== active?.id
-      ) ?? null)
-    : null;
+  const koraStatus = active ? koraSetupStatus(active) : null;
+  const stillUsed =
+    profiles.find(
+      (p) => p.active && p.koraStatus === "READY" && p.id !== active?.id
+    ) ?? null;
   const history = profiles.filter(
     (p) => p.id !== active?.id && p.id !== stillUsed?.id
   );
@@ -121,11 +98,7 @@ export default async function SettlementPage() {
                   <Badge tone={MERCHANT_STATUS[koraStatus].tone}>
                     {MERCHANT_STATUS[koraStatus].label}
                   </Badge>
-                ) : (
-                  <Badge tone={statusTone(active.subaccountStatus)}>
-                    {ACCOUNT_STATUS[active.subaccountStatus]}
-                  </Badge>
-                )}
+                ) : null}
               </dd>
             </div>
           </dl>
@@ -148,15 +121,10 @@ export default async function SettlementPage() {
             in use until this one is ready.
           </p>
         ) : null}
-        {!usesKora && active?.subaccountStatus === "ACTIVATION_REQUIRED" ? (
-          <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
-            This account isn&apos;t active yet. Confirmly holds your payments until it is.
-          </p>
-        ) : null}
       </Card>
 
       <Card title={active ? "Change bank account" : "Add a bank account"}>
-        <ReplaceAccountForm banks={banks} usesKora={usesKora} hasAccount={active !== null} />
+        <ReplaceAccountForm banks={banks} hasAccount={active !== null} />
       </Card>
 
       {history.length > 0 ? (
