@@ -45,7 +45,7 @@ Confirmly sends its emails through [Resend](https://resend.com). The live settin
 1. In Resend, check that `confirmliy.com` shows as **Verified**. Its email records are already in the domain's DNS.
 2. In Vercel, check that `RESEND_API_KEY` is set for Production. If not, create a key in Resend with sending access only. Never put it in this repository.
 3. Set `EMAIL_FROM` to `Confirmly <support@confirmliy.com>`.
-4. Send a message to support@confirmliy.com from another account and check that it arrives. Resend only sends, so this inbox is separate. The domain currently uses Namecheap forwarding, which needs a rule for this address. If the inbox is meant to be on Zoho, the domain's MX records must point to Zoho instead.
+4. Send a message to support@confirmliy.com from another account and check that it arrives. Resend only sends, so this inbox is separate. The domain's mail goes to Zoho, so the address must exist there.
 5. After the release in step 5, sign up with a test account and check that the confirmation email arrives. Resend's **Emails** page shows what was sent and any errors.
 
 | Email | Sent when | If email is not set up |
