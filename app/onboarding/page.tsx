@@ -15,6 +15,7 @@ import { getBusinessSession } from "@/lib/authz/business-access";
 import { activeGateway, getSettlementBanks } from "@/lib/payments/gateway";
 import type { Bank } from "@/lib/payments/types";
 import { embeddedSignupConfigured } from "@/lib/whatsapp/embedded-signup";
+import { CONNECT_OPEN_TO_ALL } from "@/lib/whatsapp/signup-events";
 import { ConfirmlyLogo } from "@/components/logo";
 import { SubmitButton } from "@/components/submit-button";
 import { logoutAction } from "@/app/(auth)/login/actions";
@@ -272,7 +273,7 @@ export default async function OnboardingPage() {
                 Share link: {env().APP_URL}/start?store={merchant.storeCode}
               </p>
 
-              {embeddedSignupConfigured() ? (
+              {CONNECT_OPEN_TO_ALL && embeddedSignupConfigured() ? (
                 <p className="mt-4 text-sm text-ink-500">
                   Prefer your own WhatsApp number?{" "}
                   <Link
