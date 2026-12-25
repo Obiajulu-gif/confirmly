@@ -3,6 +3,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { webhookEventKey } from "@/lib/references";
+import { processTransferEvent } from "@/lib/payments/kora-transfers";
 import { verifyWithGateway } from "@/lib/payments/gateway";
 import {
   applyVerifiedTransaction,
@@ -15,9 +16,8 @@ import { AUDIT, recordAudit } from "@/lib/orders/audit";
  * HINT. Payment state always comes from a direct server-to-server
  * `GET /charges/:reference` call.
  *
- * Events: charge.success, charge.failed (pay-ins — applied here);
- * transfer.success/failed (payouts) and refund.success/failed are stored for
- * the audit trail and handled when payouts and refunds are built.
+ * Events: charge.* (sales), transfer.* (payouts to merchants) and refund.*
+ * (refunds to customers), each success or failed.
  */
 
 const koraWebhookSchema = z.object({
@@ -77,6 +77,9 @@ export async function registerKoraEvent(rawBody: string): Promise<KoraWebhookOut
           fee: data.fee,
           currency: data.currency,
           paymentMethod: data.payment_method,
+          // Kora doesn't document its split payout events. Keep the field NAMES
+          // (never the values) so we can see what a real one contains.
+          ...(event.startsWith("charge.") ? {} : { fields: Object.keys(data) }),
         },
         state: "RECEIVED",
       },
@@ -100,13 +103,17 @@ export async function processKoraEvent(eventKey: string): Promise<void> {
 
   const payload = event.payload as { reference?: string; paymentReference?: string };
 
-  if (!event.eventType.startsWith("charge.")) {
-    // Payout and refund events: recorded, not yet acted on.
-    await markEvent(eventKey, "IGNORED", "event type not handled yet");
-    return;
-  }
-
   try {
+    if (!event.eventType.startsWith("charge.")) {
+      const ours = await processTransferEvent(event.eventType, payload.reference);
+      await markEvent(
+        eventKey,
+        ours ? "PROCESSED" : "IGNORED",
+        ours ? undefined : "no matching payout or refund"
+      );
+      return;
+    }
+
     const payment = await findPayment(payload);
     if (!payment) {
       await markEvent(eventKey, "IGNORED", "no matching payment");

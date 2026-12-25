@@ -96,8 +96,7 @@ export function StoreDirectory({
             className="anim-fade-up mt-3 max-w-2xl text-base text-gray-600 sm:text-lg"
             style={{ "--d": "0.12s" } as React.CSSProperties}
           >
-            Every business here takes orders on WhatsApp and payments verified by
-            Monnify. Tap a store and the chat opens with it already selected.
+            Every business here takes orders on WhatsApp and checks every payment. Tap a store and the chat opens with it already selected.
           </p>
 
           <div

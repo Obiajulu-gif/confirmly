@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
-import { Badge, Card, EmptyState, stateTone } from "@/components/ui";
+import { Badge, Card, EmptyState, stateLabel, stateTone } from "@/components/ui";
 import type { OrderState, Prisma } from "@prisma/client";
 
 export const dynamic = "force-dynamic";
@@ -49,7 +49,7 @@ export default async function AdminOrdersPage({
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight text-ink-900">
-        Orders <span className="text-ink-400">(all stores)</span>
+        Orders
       </h1>
 
       <Card>
@@ -88,7 +88,7 @@ export default async function AdminOrdersPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[900px] text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
                   <th className="py-2 pr-4 font-semibold">Reference</th>
                   <th className="py-2 pr-4 font-semibold">Store</th>
                   <th className="py-2 pr-4 font-semibold">Customer</th>
@@ -125,7 +125,7 @@ export default async function AdminOrdersPage({
                       </Badge>
                     </td>
                     <td className="py-3">
-                      <Badge tone={stateTone(order.state)}>{order.state}</Badge>
+                      <Badge tone={stateTone(order.state)}>{stateLabel(order.state)}</Badge>
                     </td>
                   </tr>
                 ))}

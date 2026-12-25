@@ -65,14 +65,6 @@ export default async function VerifyReceiptPage({
                   : "—"}
               </dd>
             </div>
-            <div className="flex justify-between">
-              <dt className="text-ink-500">Settlement</dt>
-              <dd className="font-semibold text-ink-900">
-                {receipt.order.payment?.settlement?.state === "SETTLED"
-                  ? "Settled"
-                  : "Pending"}
-              </dd>
-            </div>
           </dl>
           <Link
             href={`/receipt/${receipt.token}`}

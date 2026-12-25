@@ -17,6 +17,7 @@ const captured: CreatePaymentInput[] = [];
 // already bound to the real client module — the spy swaps the live export.
 let createPaymentSpy: { mockRestore: () => void } | null = null;
 
+const previousProvider = process.env.PAYMENT_PROVIDER;
 let merchantA: string;
 let merchantB: string;
 let customerA: string;
@@ -51,6 +52,8 @@ async function makeOrder(merchantId: string, customerId: string) {
 }
 
 beforeAll(async () => {
+  // Monnify's rules, whichever provider this computer is set to use.
+  process.env.PAYMENT_PROVIDER = "MONNIFY";
   process.env.MONNIFY_SUBACCOUNT_ENABLED = "true";
   process.env.DEMO_MODE = "false";
   resetEnvCache();
@@ -117,6 +120,8 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
+  if (previousProvider === undefined) delete process.env.PAYMENT_PROVIDER;
+  else process.env.PAYMENT_PROVIDER = previousProvider;
   process.env.MONNIFY_SUBACCOUNT_ENABLED = "false";
   resetEnvCache();
   createPaymentSpy?.mockRestore();

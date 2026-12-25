@@ -70,6 +70,8 @@ export async function loginAction(
   // rather than being pushed through merchant onboarding.
   if (!hasMerchant && isAdminEmail(email)) redirect("/admin");
   if (!hasMerchant) redirect("/onboarding");
+  // Exact path segments only, so `next` can never leave this site.
+  if (/^\/admin(?:[/?]|$)/.test(next) && isAdminEmail(email)) redirect(next);
   redirect(next.startsWith("/dashboard") || next === "/" ? next : "/dashboard");
 }
 

@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui";
-import { gatewayName, isGateway } from "@/lib/payments/types";
+import { isGateway } from "@/lib/payments/types";
 
 export function OrderActions({
   orderId,
@@ -68,18 +68,18 @@ export function OrderActions({
     <div className="space-y-4">
       {/* Fulfilment lifecycle */}
       <div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-500">
-          Fulfilment
+        <p className="mb-2 text-sm font-medium text-ink-700">
+          Delivery
         </p>
         {fulfilmentStatus === "AWAITING_PAYMENT" ? (
           <p className="text-sm text-ink-500">
-            Fulfilment actions unlock once payment is verified.
+            You can update this once the customer pays.
           </p>
         ) : fulfilmentOptions.length === 0 ? (
           <p className="text-sm text-ink-500">
             {fulfilmentStatus === "DELIVERED"
-              ? "This order is delivered — nothing left to do."
-              : "No further fulfilment steps."}
+              ? "Delivered. Nothing left to do."
+              : "Nothing left to do."}
           </p>
         ) : (
           <div className="flex flex-wrap gap-2">
@@ -103,7 +103,7 @@ export function OrderActions({
       {/* Payment actions */}
       {(canVerify || canReinvoice) && (
         <div className="border-t border-ink-900/5 pt-4">
-          <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-ink-500">
+          <p className="mb-2 text-sm font-medium text-ink-700">
             Payment
           </p>
           <div className="flex flex-wrap gap-2">
@@ -112,10 +112,10 @@ export function OrderActions({
                 variant="secondary"
                 disabled={pending}
                 onClick={() =>
-                  call(`/api/payments/${paymentId}/verify`, `Verify with ${gatewayName(provider)}`)
+                  call(`/api/payments/${paymentId}/verify`, "Payment check")
                 }
               >
-                Verify payment now
+                Check payment
               </Button>
             ) : null}
             {canReinvoice ? (
@@ -126,7 +126,7 @@ export function OrderActions({
                   call(`/api/orders/${orderId}/invoice`, "New invoice")
                 }
               >
-                Send fresh payment link
+                Send new payment link
               </Button>
             ) : null}
           </div>

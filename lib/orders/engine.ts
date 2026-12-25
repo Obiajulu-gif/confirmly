@@ -1,4 +1,4 @@
-import { gatewayName, isGateway } from "@/lib/payments/types";
+import { isGateway } from "@/lib/payments/types";
 import "server-only";
 import { randomBytes } from "node:crypto";
 import type { IssueCategory } from "@prisma/client";
@@ -100,7 +100,7 @@ export async function processInboundMessage(
     if (!merchant) {
       await sendUnscoped(message.from, {
         kind: "text",
-        text: "That store code doesn't match any shop here. Reply \"stores\" to see every store and its code.",
+        text: "I can't find that store code. Reply \"stores\" to see all stores.",
       });
       await sendStoreList(message.from);
       return;
@@ -129,7 +129,7 @@ export async function processInboundMessage(
     }
     await sendUnscoped(message.from, {
       kind: "text",
-      text: "Welcome to Confirmly. Pick a store to shop from — reply with its code (e.g. START ADASTYLES) or choose below.",
+      text: "Welcome to Confirmly. Choose a store below, or send its code (e.g. START ADASTYLES).",
     });
     await sendStoreList(message.from);
     return;
@@ -210,7 +210,7 @@ async function startChatOnboarding(
     await setConversation(ctx, { pendingQuestion: "onboard:name" });
     await reply(
       ctx,
-      `${opts.includeGreeting ? "Welcome! " : ""}Before we start — what's your name?`
+      `${opts.includeGreeting ? "Welcome! " : ""}What's your name?`
     );
     return;
   }
@@ -228,7 +228,7 @@ async function startChatOnboarding(
         customer: ctx.customer,
         conversationId: ctx.conversation.id,
         kind: "list",
-        text: `Nice to meet you, ${firstName(ctx.customer.name)}! Where should deliveries usually go? (You can change this on any order.)`,
+        text: `Nice to meet you, ${firstName(ctx.customer.name)}! Where do you usually want deliveries? You can change it later.`,
         listButtonLabel: "Choose area",
         rows: [
           ...deliveryZones.slice(0, 9).map((z) => ({
@@ -245,7 +245,7 @@ async function startChatOnboarding(
   await setConversation(ctx, { pendingQuestion: null });
   await reply(
     ctx,
-    `You're all set, ${firstName(ctx.customer.name ?? "friend")}! Just tell me what you'd like to order — in plain words.`
+    `You're all set, ${firstName(ctx.customer.name ?? "friend")}! What would you like to order?`
   );
 }
 
@@ -273,7 +273,7 @@ async function sendStoreList(waId: string): Promise<void> {
   if (!merchants.length) {
     await sendUnscoped(waId, {
       kind: "text",
-      text: "No stores are live yet — please check back soon.",
+      text: "No stores are open yet. Please check back soon.",
     });
     return;
   }
@@ -488,7 +488,7 @@ async function processScopedMessage(
     });
     await safeReply(
       ctx,
-      "Sorry, something went wrong on our side. A person will follow up shortly."
+      "Sorry, something went wrong. A person will reply soon."
     );
     await handover(ctx, "engine error");
   }
@@ -505,7 +505,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
   if (COMMAND_HUMAN.test(trimmed)) {
     await reply(
       ctx,
-      "No problem — I've asked the merchant to take over this chat. A person will reply shortly."
+      "Okay. Someone from the store will reply here soon."
     );
     await handover(ctx, "customer request");
     return;
@@ -536,7 +536,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
   }
   if (COMMAND_RESUME.test(trimmed)) {
     await setConversation(ctx, { state: "COLLECTING_ORDER", draft: EMPTY_DRAFT });
-    await reply(ctx, "Fresh start! What would you like to order?");
+    await reply(ctx, "Okay, starting again. What would you like to order?");
     return;
   }
 
@@ -551,7 +551,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
     }
     await reply(
       ctx,
-      "Thanks — the store has your report and will get back to you. Reply \"my orders\" anytime to check status."
+      "Thanks. The store has your report and will reply here."
     );
     return;
   }
@@ -564,7 +564,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
         .update({ where: { id: reviewId }, data: { comment: trimmed.slice(0, 1000) } })
         .catch(() => {});
     }
-    await reply(ctx, "🙏 Thank you for your feedback!");
+    await reply(ctx, "Thank you for your feedback!");
     return;
   }
 
@@ -583,7 +583,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
     }
     await reply(
       ctx,
-      "Please send a bit more detail — street, house number and a nearby landmark."
+      "Please send the full address: house number, street and a landmark."
     );
     return;
   }
@@ -602,7 +602,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
       await recalcAndRespond(ctx, draft, products, zones);
       return;
     }
-    await reply(ctx, "What name should we put on the order? (just your name)");
+    await reply(ctx, "What name should we put on the order?");
     return;
   }
 
@@ -674,14 +674,14 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
       });
       await reply(
         ctx,
-        `You're now shopping with *${target.name}*. Just tell me what you'd like.`
+        `You're now shopping with *${target.name}*. What would you like?`
       );
       return;
     }
     case "HUMAN_HELP":
       await reply(
         ctx,
-        "Of course — I've asked the merchant to take over. A person will reply shortly."
+        "Okay. Someone from the store will reply here soon."
       );
       await handover(ctx, "customer request");
       return;
@@ -698,7 +698,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
     case "OTHER":
       await reply(
         ctx,
-        `I help you order from this shop. ${HELP_TEXT}`
+        `I can help you order from this shop. ${HELP_TEXT}`
       );
       return;
     case "PLACE_ORDER":
@@ -748,7 +748,7 @@ async function answerBusinessQuestion(
     if (!deliveryZones.length) {
       await reply(
         ctx,
-        "This shop hasn't set up delivery areas yet. Reply \"human\" and the merchant will help you directly."
+        "This shop hasn't set delivery areas yet. Reply \"human\" to ask them."
       );
       return;
     }
@@ -758,7 +758,7 @@ async function answerBusinessQuestion(
     if (match.best && match.status !== "none") {
       await reply(
         ctx,
-        `Delivery to *${match.best.item.name}* is ${formatNaira(match.best.item.feeKobo)}. Want to order? Just tell me what you'd like.`
+        `Delivery to *${match.best.item.name}* is ${formatNaira(match.best.item.feeKobo)}. Want to order? What would you like?`
       );
       return;
     }
@@ -768,7 +768,7 @@ async function answerBusinessQuestion(
       .join("\n");
     await reply(
       ctx,
-      `Here are our delivery areas and fees:\n${lines}\n\nTell me what you'd like to order and where, and I'll add it up.`
+      `Delivery fees:\n${lines}\n\nWhat would you like to order?`
     );
     return;
   }
@@ -787,10 +787,10 @@ async function answerBusinessQuestion(
       customer: ctx.customer,
       conversationId: ctx.conversation.id,
       kind: "buttons",
-      text: "I can help with prices, sizes, colours, stock and delivery fees for this shop. Browse the catalogue, or I can call the merchant for anything else.",
+      text: "I can help with products, prices and delivery. For anything else, ask the store.",
       buttons: [
-        { id: "commerce:menu", title: "Browse catalogue" },
-        { id: "talk_merchant", title: "Ask the merchant" },
+        { id: "commerce:menu", title: "Browse products" },
+        { id: "talk_merchant", title: "Ask the store" },
       ],
     });
     return;
@@ -812,13 +812,13 @@ async function answerBusinessQuestion(
     if (sizes.length) parts.push(`Sizes: ${sizes.join(", ")}`);
   }
   if (asksStock || (!asksPrice && !asksVariants)) {
-    parts.push(inStock > 0 ? `In stock: ${inStock}` : "Currently out of stock");
+    parts.push(inStock > 0 ? `In stock: ${inStock}` : "Out of stock");
   }
   parts.push("");
   parts.push(
     inStock > 0
       ? `Want it? Just say e.g. "1 ${product.name}".`
-      : "Reply \"human\" if you'd like the merchant to restock or help."
+      : "Reply \"human\" to ask the store about it."
   );
   await reply(ctx, parts.join("\n"));
 }
@@ -829,7 +829,7 @@ async function showCart(ctx: EngineContext): Promise<void> {
   if (!draft.items.length) {
     await reply(
       ctx,
-      "🛒 Your order is empty right now. Just tell me what you'd like — e.g. \"2 black polo shirts, large\"."
+      "🛒 Your order is empty. What would you like? For example, \"2 black polo shirts, large\"."
     );
     return;
   }
@@ -850,14 +850,14 @@ async function handleUnsupportedMedia(
   const kind = rawType.toLowerCase();
   const message =
     kind === "image" || kind === "sticker"
-      ? "I can't view photos yet — but tell me the item's name and I'll find it, or tap Browse to see the catalogue with pictures."
+      ? "I can't see photos yet. Type the item's name, or browse our products."
       : kind === "audio" || kind === "voice"
-        ? "I can't listen to voice notes yet — please type your order in a few words, e.g. \"2 black polo shirts, large\"."
+        ? "I can't play voice notes yet. Please type your order."
         : kind === "video"
-          ? "I can't watch videos yet — just type what you'd like to order, or tap Browse to see the catalogue."
+          ? "I can't play videos yet. Please type your order, or browse our products."
           : kind === "document"
-            ? "I can't open documents here — type your order in plain words, or tap Browse to see the catalogue."
-            : "I can only read text for now — type your order in a few words, or tap Browse to see the catalogue.";
+            ? "I can't open documents. Please type your order, or browse our products."
+            : "I can only read text. Please type your order, or browse our products.";
   await sendToCustomer({
     merchantId: ctx.merchantId,
     customer: ctx.customer,
@@ -865,8 +865,8 @@ async function handleUnsupportedMedia(
     kind: "buttons",
     text: message,
     buttons: [
-      { id: "commerce:menu", title: "Browse catalogue" },
-      { id: "talk_merchant", title: "Talk to merchant" },
+      { id: "commerce:menu", title: "Browse products" },
+      { id: "talk_merchant", title: "Talk to the store" },
     ],
   });
 }
@@ -986,7 +986,7 @@ async function recalcAndRespond(
 ): Promise<void> {
   if (!draft.items.length) {
     await setConversation(ctx, { state: "COLLECTING_ORDER", draft });
-    await reply(ctx, "What would you like to order? You can just describe it.");
+    await reply(ctx, "What would you like to order?");
     return;
   }
 
@@ -1078,7 +1078,7 @@ async function recalcAndRespond(
     await askClarification(
       ctx,
       draft,
-      `I couldn't find "${unmatched.searchTerm}" in the catalogue. Could you describe that item differently?`
+      `I couldn't find "${unmatched.searchTerm}". Can you describe it another way?`
     );
     return;
   }
@@ -1093,7 +1093,7 @@ async function recalcAndRespond(
       customer: ctx.customer,
       conversationId: ctx.conversation.id,
       kind: "list",
-      text: `Did you mean one of these for "${ambiguous.searchTerm}"?`,
+      text: `Which "${ambiguous.searchTerm}" do you want?`,
       listButtonLabel: "Choose item",
       rows: alternatives.map((a) => ({
         id: `pick:${index}:${a.productId}`,
@@ -1146,7 +1146,7 @@ async function recalcAndRespond(
       customer: ctx.customer,
       conversationId: ctx.conversation.id,
       kind: "buttons",
-      text: "Should we deliver this, or will you pick it up?",
+      text: "Delivery or pickup?",
       buttons: [
         { id: "delivery:DELIVERY", title: "Delivery" },
         { id: "delivery:PICKUP", title: "Pickup" },
@@ -1172,7 +1172,7 @@ async function recalcAndRespond(
       ...(hasPickup
         ? [{ id: "delivery:PICKUP", title: "Pick up instead" }]
         : []),
-      { id: "talk_merchant", title: "Ask the merchant" },
+      { id: "talk_merchant", title: "Ask the store" },
     ];
     await setConversation(ctx, { state: "NEEDS_CLARIFICATION", draft });
     await sendToCustomer({
@@ -1181,12 +1181,12 @@ async function recalcAndRespond(
       conversationId: ctx.conversation.id,
       kind: "list",
       text: draft.deliveryArea
-        ? `I don't deliver to "${draft.deliveryArea}" yet. Pick a listed area, choose pickup, or ask the merchant.`
+        ? `I don't deliver to "${draft.deliveryArea}" yet. Choose another area, or ask the store.`
         : "Which area should we deliver to?",
       listButtonLabel: "Choose area",
       rows: [
         ...(byDistance
-          ? [{ id: "loc:request", title: "📍 Share my location", description: "Delivery priced by distance" }]
+          ? [{ id: "loc:request", title: "📍 Share my location", description: "Fee based on distance" }]
           : []),
         ...zoneRows,
         ...escapeRows,
@@ -1210,8 +1210,8 @@ async function recalcAndRespond(
     await reply(
       ctx,
       draft.deliveryZoneId === DISTANCE_ZONE_ID
-        ? "📍 Got your location. Please send the house number, street and a landmark so the rider can find you."
-        : `📍 What's the delivery address in *${draft.deliveryZoneName}*?\nPlease send the street, house number and a landmark so the rider can find you.`
+        ? "📍 Got it. Now send the address: house number, street and a landmark."
+        : `📍 What's your address in *${draft.deliveryZoneName}*? Send the house number, street and a landmark.`
     );
     return;
   }
@@ -1223,7 +1223,7 @@ async function recalcAndRespond(
       draft,
       pendingQuestion: "order:name",
     });
-    await reply(ctx, "Almost there — what name should we put on this order?");
+    await reply(ctx, "What name should we put on this order?");
     return;
   }
 
@@ -1264,7 +1264,7 @@ async function recalcAndRespond(
     buttons: [
       { id: "confirm_order", title: "Confirm order" },
       { id: "edit_order", title: "Edit order" },
-      { id: "talk_merchant", title: "Talk to merchant" },
+      { id: "talk_merchant", title: "Talk to the store" },
     ],
   });
   await recordAudit({
@@ -1381,7 +1381,7 @@ async function handleInteractiveReply(
     await setConversation(ctx, { state: "COLLECTING_ORDER" });
     await reply(
       ctx,
-      "Sure — tell me what to change (e.g. \"make it three\", \"add one tote bag\", or \"deliver to Surulere instead\")."
+      "What should I change? For example, \"make it three\" or \"deliver to Surulere\"."
     );
     return;
   }
@@ -1391,14 +1391,14 @@ async function handleInteractiveReply(
       customer: ctx.customer,
       conversationId: ctx.conversation.id,
       kind: "location_request",
-      text: "Tap *Send location* and choose where we should deliver. Delivery is priced by distance from the store.",
+      text: "Tap *Send location* and choose where to deliver. The fee depends on distance.",
     });
     return;
   }
   if (interactiveId === "talk_merchant") {
     await reply(
       ctx,
-      "I've asked the merchant to take over this chat. A person will reply shortly."
+      "Okay. Someone from the store will reply here soon."
     );
     await handover(ctx, "customer request");
     return;
@@ -1411,7 +1411,7 @@ async function handleInteractiveReply(
       applyProductToItem(item, product);
       await recalcAndRespond(ctx, draft, products, zones);
     } else {
-      await reply(ctx, "That option has expired — please describe the item again.");
+      await reply(ctx, "That choice has expired. Please tell me the item again.");
     }
     return;
   }
@@ -1424,7 +1424,7 @@ async function handleInteractiveReply(
       else item.colour = value;
       await recalcAndRespond(ctx, draft, products, zones);
     } else {
-      await reply(ctx, "That option has expired — please tell me again.");
+      await reply(ctx, "That choice has expired. Please tell me again.");
     }
     return;
   }
@@ -1496,7 +1496,7 @@ async function handleInteractiveReply(
       await setConversation(ctx, { pendingQuestion: null });
       await reply(
         ctx,
-        "No problem — I'll ask when you order. What would you like today?"
+        "Okay. What would you like to order?"
       );
       return;
     }
@@ -1505,7 +1505,7 @@ async function handleInteractiveReply(
       await saveDefaultZone(ctx, zone.name);
     } else {
       await setConversation(ctx, { pendingQuestion: null });
-      await reply(ctx, "That option expired — what would you like to order?");
+      await reply(ctx, "That choice has expired. What would you like to order?");
     }
     return;
   }
@@ -1518,7 +1518,7 @@ async function handleInteractiveReply(
   }
   await reply(
     ctx,
-    "That option has expired. Type \"menu\" to browse the catalogue, \"help\" for options, or just tell me what you'd like to order."
+    "That choice has expired. Reply \"menu\" to see products, or tell me what you'd like."
   );
 }
 
@@ -1565,7 +1565,7 @@ async function priceDistanceForCustomer(ctx: EngineContext): Promise<
   if (!pin) {
     return {
       ok: false,
-      message: "I don't have a recent location for you — tap 📎 → Location and send your delivery spot.",
+      message: "I don't have your location. Tap 📎, then Location, and send it.",
     };
   }
   const quote = pricing ? quoteDistanceDelivery(pricing, pin) : null;
@@ -1574,8 +1574,8 @@ async function priceDistanceForCustomer(ctx: EngineContext): Promise<
       ok: false,
       message:
         quote?.reason === "out_of_range"
-          ? `That location is ${quote.km?.toFixed(1)} km away — outside this store's delivery range. Choose an area or pickup instead.`
-          : "This store isn't pricing delivery by distance right now. Choose a delivery area instead.",
+          ? `That location is ${quote.km?.toFixed(1)} km away, which is too far for this store. Choose an area or pickup.`
+          : "Please choose a delivery area instead.",
     };
   }
   return { ok: true, km: quote.km, feeKobo: quote.feeKobo, latitude: pin.latitude, longitude: pin.longitude };
@@ -1589,7 +1589,7 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
   ) {
     await reply(
       ctx,
-      "This order isn't complete yet — tell me what you'd like and I'll rebuild the summary."
+      "This order isn't complete. What would you like?"
     );
     await setConversation(ctx, { state: "COLLECTING_ORDER" });
     return;
@@ -1634,7 +1634,7 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
     if (!product) {
       await reply(
         ctx,
-        `Sorry — "${item.productName ?? item.searchTerm}" is no longer available. Let's rebuild the order.`
+        `Sorry, "${item.productName ?? item.searchTerm}" is no longer available. What would you like instead?`
       );
       await setConversation(ctx, { state: "COLLECTING_ORDER" });
       return;
@@ -1659,7 +1659,7 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
   if (outOfStock) {
     await reply(
       ctx,
-      `Sorry — we only have ${outOfStock.stock} of ${outOfStock.name} left. The merchant will follow up with you.`
+      `Sorry, we only have ${outOfStock.stock} of ${outOfStock.name} left. The store will message you.`
     );
     await handover(ctx, "insufficient stock");
     return;
@@ -1747,7 +1747,8 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
       order.totalKobo,
       order.reference,
       checkoutUrl ?? `${process.env.APP_URL ?? ""}/pay/${order.reference}`,
-      payment.provider
+      payment.provider,
+      payment.platformFeeKobo
     );
     const va = virtualAccount as {
       accountNumber?: string;
@@ -1755,7 +1756,7 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
       accountName?: string;
     } | null;
     if (va?.accountNumber && va.bankName) {
-      text += `\n\nOr transfer directly to:\n${va.bankName}\n${va.accountNumber}\n${va.accountName ?? ""}`.trimEnd();
+      text += `\n\nOr transfer to:\n${va.bankName}\n${va.accountNumber}\n${va.accountName ?? ""}`.trimEnd();
     }
     await sendToCustomer({
       merchantId: ctx.merchantId,
@@ -1784,7 +1785,7 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
     });
     await reply(
       ctx,
-      "Your order is confirmed, but I couldn't create the payment link right now. The merchant has been notified and will send it shortly."
+      "Your order is confirmed, but the payment link didn't work. The store will message you."
     );
     await handover(ctx, "payment creation failed");
   }
@@ -1810,13 +1811,14 @@ async function retryPayment(ctx: EngineContext, orderId: string): Promise<void> 
         order.totalKobo,
         order.reference,
         checkoutUrl ?? "",
-        payment.provider
+        payment.provider,
+        payment.platformFeeKobo
       ),
     });
   } catch {
     await reply(
       ctx,
-      "I couldn't create a fresh payment link. The merchant will follow up."
+      "I couldn't make a new payment link. The store will message you."
     );
     await handover(ctx, "payment retry failed");
   }
@@ -1833,21 +1835,20 @@ async function checkPaymentStatus(ctx: EngineContext): Promise<void> {
     include: { payment: true, receipt: true },
   });
   if (!order || !order.payment) {
-    await reply(ctx, "I don't see any recent order with a payment yet. Would you like to place one?");
+    await reply(ctx, "You don't have an order to pay for. What would you like?");
     return;
   }
   if (order.payment.state === "PAID" && order.receipt) {
     const { receiptUrl } = await import("@/lib/receipts");
     await reply(
       ctx,
-      `Order ${order.reference} is paid and confirmed. ✅\nYour receipt: ${receiptUrl(order.receipt.token)}`
+      `Order ${order.reference} is paid ✅\nYour receipt: ${receiptUrl(order.receipt.token)}`
     );
     return;
   }
 
   // Verify with the provider right now — never trust claims.
   if (isGateway(order.payment.provider)) {
-    const gateway = gatewayName(order.payment.provider);
     try {
       const result = await verifyAndApplyPayment(order.payment.id);
       if (result.transitionedToPaid) {
@@ -1856,16 +1857,16 @@ async function checkPaymentStatus(ctx: EngineContext): Promise<void> {
       }
       if (result.paymentState === "PAID") return; // already handled
       const friendly: Record<string, string> = {
-        PENDING: `I checked with ${gateway} just now — payment for ${order.reference} hasn't arrived yet. Bank transfers can take a few minutes; I'll confirm automatically the moment it lands.`,
-        PARTIALLY_PAID: `${gateway} shows a partial payment for ${order.reference}. The merchant will review it and follow up with you.`,
-        OVERPAID: `${gateway} shows an overpayment for ${order.reference}. The merchant will review it and follow up with you.`,
-        FAILED: `The last payment attempt for ${order.reference} failed. Reply "retry" or tap the button below for a fresh payment link.`,
-        EXPIRED: `The payment link for ${order.reference} expired. I can send a fresh one.`,
-        REVERSED: `The payment for ${order.reference} was reversed. The merchant will follow up.`,
+        PENDING: `Your payment for ${order.reference} hasn't arrived yet. Transfers can take a few minutes. I'll message you when it does.`,
+        PARTIALLY_PAID: `We got only part of the payment for ${order.reference}. The store will message you.`,
+        OVERPAID: `You paid more than needed for ${order.reference}. The store will message you.`,
+        FAILED: `Your payment for ${order.reference} failed. Tap below for a new link.`,
+        EXPIRED: `The payment link for ${order.reference} has expired. Tap below for a new one.`,
+        REVERSED: `The payment for ${order.reference} was reversed. The store will message you.`,
       };
       const message =
         friendly[result.paymentState] ??
-        `Payment status for ${order.reference}: ${result.paymentState}.`;
+        `We're still checking the payment for ${order.reference}.`;
       if (result.paymentState === "FAILED" || result.paymentState === "EXPIRED") {
         await sendToCustomer({
           merchantId: ctx.merchantId,
@@ -1890,12 +1891,29 @@ async function checkPaymentStatus(ctx: EngineContext): Promise<void> {
       });
       await reply(
         ctx,
-        `I couldn't reach the payment provider just now. Your order ${order.reference} is still marked ${order.payment.state}. I'll keep checking automatically.`
+        `I couldn't check the payment for ${order.reference} just now. I'll keep trying.`
       );
     }
     return;
   }
-  await reply(ctx, `Order ${order.reference} payment status: ${order.payment.state}.`);
+  await reply(ctx, `Order ${order.reference}: ${customerStatus(order.payment.state)}.`);
+}
+
+const CUSTOMER_STATUS: Record<string, string> = {
+  PENDING: "waiting for payment",
+  PAYMENT_PENDING: "waiting for payment",
+  AWAITING_CONFIRMATION: "not confirmed yet",
+  PARTIALLY_PAID: "part paid",
+  OVERPAID: "paid too much",
+  FAILED: "payment failed",
+  EXPIRED: "payment link expired",
+  FULFILLING: "being prepared",
+  NEEDS_ATTENTION: "being checked",
+};
+
+/** Plain words for a stored payment or order state. */
+function customerStatus(state: string): string {
+  return CUSTOMER_STATUS[state] ?? state.replace(/_/g, " ").toLowerCase();
 }
 
 /** Interactive list of the customer's recent orders (any state). */
@@ -1909,7 +1927,7 @@ async function listCustomerOrders(ctx: EngineContext): Promise<void> {
   if (!orders.length) {
     await reply(
       ctx,
-      "You haven't placed any orders here yet. Tell me what you'd like and I'll get started!"
+      "You haven't placed any orders here yet. What would you like?"
     );
     return;
   }
@@ -1918,18 +1936,18 @@ async function listCustomerOrders(ctx: EngineContext): Promise<void> {
     customer: ctx.customer,
     conversationId: ctx.conversation.id,
     kind: "list",
-    text: "Here are your recent orders. Tap one to see details or reorder.",
+    text: "Your recent orders. Tap one to see it or order again.",
     listButtonLabel: "View orders",
     rows: orders.map((order) => ({
       id: `order:${order.id}`,
       title: order.reference,
-      description: `${formatNaira(order.totalKobo)} · ${order.payment?.state ?? order.state}`,
+      description: `${formatNaira(order.totalKobo)} · ${customerStatus(order.payment?.state ?? order.state)}`,
     })),
   });
 }
 
 const ISSUE_CATEGORIES: { id: IssueCategory; title: string }[] = [
-  { id: "WRONG_ORDER", title: "Wrong order / items" },
+  { id: "WRONG_ORDER", title: "Wrong items" },
   { id: "MISSING_ITEM", title: "Item missing" },
   { id: "DAMAGED_ITEM", title: "Item damaged" },
   { id: "NOT_RECEIVED", title: "Never received it" },
@@ -1952,7 +1970,7 @@ async function startIssueReport(ctx: EngineContext): Promise<void> {
   if (!orders.length) {
     await reply(
       ctx,
-      "You don't have any orders to report yet. Once you place an order you can report a problem here."
+      "You haven't placed any orders yet, so there's nothing to report."
     );
     return;
   }
@@ -1961,7 +1979,7 @@ async function startIssueReport(ctx: EngineContext): Promise<void> {
     customer: ctx.customer,
     conversationId: ctx.conversation.id,
     kind: "list",
-    text: "Sorry to hear there's a problem. Which order is it about?",
+    text: "Sorry about that. Which order is it?",
     listButtonLabel: "Choose order",
     rows: orders.map((o) => ({
       id: `issue:order:${o.id}`,
@@ -2035,7 +2053,7 @@ async function createIssue(
   await setConversation(ctx, { pendingQuestion: `issue:note:${issue.id}` });
   await reply(
     ctx,
-    `Got it — I've logged report *${reference}* for order ${order.reference}. Add any details now, or reply "skip".`
+    `Report *${reference}* sent for order ${order.reference}. Add details, or reply "skip".`
   );
 }
 
@@ -2046,7 +2064,7 @@ async function createReview(
   rating: number
 ): Promise<void> {
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
-    await reply(ctx, "Please tap one of the star ratings.");
+    await reply(ctx, "Please tap a star rating.");
     return;
   }
   const order = await prisma.order.findFirst({
@@ -2063,7 +2081,7 @@ async function createReview(
   }
   const existing = await prisma.review.findUnique({ where: { orderId: order.id } });
   if (existing) {
-    await reply(ctx, "Thanks — you've already reviewed this order.");
+    await reply(ctx, "You've already rated this order. Thank you!");
     return;
   }
   const review = await prisma.review.create({
@@ -2083,7 +2101,7 @@ async function createReview(
   await setConversation(ctx, { pendingQuestion: `review:comment:${review.id}` });
   await reply(
     ctx,
-    `Thanks for the ${"⭐".repeat(rating)}! Tell us more about your experience, or reply "skip".`
+    `Thanks for the ${"⭐".repeat(rating)}! Want to add a comment? Or reply "skip".`
   );
 }
 
@@ -2097,7 +2115,7 @@ async function showOrderDetail(
     include: { payment: true, receipt: true, items: true },
   });
   if (!order) {
-    await reply(ctx, "I couldn't find that order. Reply \"my orders\" to see the list again.");
+    await reply(ctx, "I couldn't find that order. Reply \"my orders\" to see them all.");
     return;
   }
   const lines = order.items
@@ -2107,7 +2125,7 @@ async function showOrderDetail(
     `🧾 *Order ${order.reference}*`,
     lines,
     `Total: *${formatNaira(order.totalKobo)}*`,
-    `Status: ${order.payment?.state ?? order.state}`,
+    `Status: ${customerStatus(order.payment?.state ?? order.state)}`,
   ];
   if (order.payment?.state === "PAID" && order.receipt) {
     const { receiptUrl } = await import("@/lib/receipts");
@@ -2121,7 +2139,7 @@ async function showOrderDetail(
     text: parts.filter(Boolean).join("\n"),
     buttons: order.items.length
       ? [{ id: `reorder:${order.id}`, title: "Reorder these" }]
-      : [{ id: "commerce:menu", title: "Browse catalogue" }],
+      : [{ id: "commerce:menu", title: "Browse products" }],
   });
 }
 
@@ -2132,7 +2150,7 @@ async function reorderInto(ctx: EngineContext, orderId: string): Promise<void> {
     include: { items: true },
   });
   if (!order || !order.items.length) {
-    await reply(ctx, "I couldn't find that order to reorder. Reply \"my orders\" to try again.");
+    await reply(ctx, "I couldn't find that order. Reply \"my orders\" to try again.");
     return;
   }
   const draft: Draft = { ...EMPTY_DRAFT };
@@ -2176,7 +2194,7 @@ async function reorderInto(ctx: EngineContext, orderId: string): Promise<void> {
     where: { merchantId: ctx.merchantId, active: true },
   });
   await setConversation(ctx, { state: "COLLECTING_ORDER", draft });
-  await reply(ctx, `Rebuilding your order from ${order.reference} at today's prices…`);
+  await reply(ctx, `Adding the items from ${order.reference} at today's prices…`);
   await recalcAndRespond(ctx, draft, products, zones);
 }
 
@@ -2210,8 +2228,8 @@ async function cancelCurrentOrder(ctx: EngineContext): Promise<void> {
   await reply(
     ctx,
     order
-      ? `Order ${order.reference} is cancelled. If you change your mind, just send a new order.`
-      : "Nothing to cancel — your draft is cleared. Send a new order anytime."
+      ? `Order ${order.reference} is cancelled.`
+      : "Your order is cleared."
   );
 }
 
@@ -2235,7 +2253,7 @@ async function saveDefaultZone(
   });
   await reply(
     ctx,
-    `Saved — deliveries default to *${zoneName}*. Now, what would you like to order?`
+    `Saved: *${zoneName}*. What would you like to order?`
   );
 }
 

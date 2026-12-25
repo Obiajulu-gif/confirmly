@@ -37,7 +37,7 @@ export function LandingFooter() {
           <div>
             <ConfirmlyLogo tone="light" />
             <p className="mt-4 max-w-xs text-sm leading-relaxed text-gray-600">
-              From chat to confirmed payment. WhatsApp-native ordering with Monnify-verified settlement.
+              From chat to confirmed payment. Order on WhatsApp, with every payment checked.
             </p>
             <div className="mt-6">
               <p className="text-xs font-bold uppercase tracking-widest text-gray-900">
@@ -112,6 +112,14 @@ export function LandingFooter() {
 
         <div className="mt-12 flex flex-col items-center justify-between gap-4 border-t border-gray-200 pt-6 text-sm text-gray-500 sm:flex-row">
           <span>© {new Date().getFullYear()} Confirmly. All rights reserved.</span>
+          <div className="flex gap-5">
+            <Link href="/terms" className="transition hover:text-[#17c19a]">
+              Terms of Service
+            </Link>
+            <Link href="/privacy" className="transition hover:text-[#17c19a]">
+              Privacy Policy
+            </Link>
+          </div>
         </div>
       </div>
     </footer>

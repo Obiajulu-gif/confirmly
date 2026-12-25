@@ -1,4 +1,4 @@
-import { customerPaysFee, gatewayName } from "@/lib/payments/types";
+import { customerPaysFee } from "@/lib/payments/types";
 import { formatNaira } from "@/lib/money";
 
 /**
@@ -34,7 +34,7 @@ function formatPhone(value: string): string {
 
 /** Builds the WhatsApp order-summary text shown before confirmation. */
 export function buildOrderSummaryText(input: SummaryInput): string {
-  const parts: string[] = ["🧾 *Here's your order:*", ""];
+  const parts: string[] = ["🧾 *Your order*", ""];
   for (const line of input.lines) {
     parts.push(`*${line.quantity} × ${line.name}*`);
     if (line.variant) parts.push(`    ${line.variant}`);
@@ -59,7 +59,7 @@ export function buildOrderSummaryText(input: SummaryInput): string {
   parts.push(RULE);
   parts.push(`💰 *TOTAL: ${formatNaira(input.totalKobo)}*`);
   parts.push("");
-  parts.push("Everything correct? Tap a button below 👇");
+  parts.push("Is this right?");
   return parts.join("\n");
 }
 
@@ -67,52 +67,57 @@ export function buildPaymentLinkText(
   totalKobo: number,
   reference: string,
   checkoutUrl: string,
-  provider?: string | null
+  provider?: string | null,
+  serviceFeeKobo = 0
 ): string {
-  const gateway = gatewayName(provider);
   return [
-    `✅ Order *${reference}* is confirmed!`,
+    `✅ Order *${reference}* confirmed`,
     "",
-    `💰 Total due: *${formatNaira(totalKobo)}*`,
+    ...(serviceFeeKobo > 0
+      ? [
+          `Order: ${formatNaira(totalKobo)}`,
+          `Service fee: ${formatNaira(serviceFeeKobo)}`,
+        ]
+      : []),
+    `💰 To pay: *${formatNaira(totalKobo + serviceFeeKobo)}*`,
     ...(customerPaysFee(provider)
       ? ["_A small payment processing fee is added at checkout._"]
       : []),
     "",
-    `🔐 Pay securely with ${gateway}:`,
+    "Pay securely here:",
     checkoutUrl,
     "",
-    `_We verify every payment automatically with ${gateway} — no screenshots needed. Your receipt lands here the moment it's confirmed._`,
+    "_No screenshot needed. We'll send your receipt here once you've paid._",
   ].join("\n");
 }
 
 export function buildReceiptText(receiptUrl: string, reference: string): string {
   return [
-    `🎉 *Payment confirmed* for order *${reference}*!`,
+    `🎉 *Payment received* for order *${reference}*`,
     "",
-    "🧾 Here's your verifiable receipt — scan its QR code any time:",
+    "Your receipt:",
     receiptUrl,
     "",
-    "Thank you for shopping with us! 💚",
+    "Thank you!",
   ].join("\n");
 }
 
 export const SCREENSHOT_POLICY_TEXT = [
-  "🛡️ Quick heads-up: we don't accept screenshots or payment claims — every payment is verified *directly with our payment provider*, automatically.",
+  "We don't need screenshots. We check every payment ourselves.",
   "",
-  "Checking your payment status now…",
+  "Checking yours now…",
 ].join("\n");
 
 export const HELP_TEXT = [
-  "👋 *Here's what I can do:*",
+  "Just type what you want, like _2 black polo shirts, large, deliver to Yaba_.",
   "",
-  "🛍️ Send your order in plain words",
-  '    _e.g. "2 black polo shirts, large, deliver to Yaba"_',
-  "🧾 *menu* — browse the catalogue",
-  "🔎 *search <name>* — find a product (or a store)",
-  "🛒 *cart* — see your current order",
-  "📦 *my orders* — your recent orders & reorder",
-  "🏬 *stores* — see every store, *START <code>* to switch",
-  "💳 *check payment* — live payment status",
-  "❌ *cancel* — cancel the current order",
-  "🙋 *human* — hand this chat to a person",
+  "Or reply with:",
+  "*menu* to see products",
+  "*search <name>* to find a product",
+  "*cart* to see your order",
+  "*my orders* for past orders",
+  "*check payment* for payment status",
+  "*cancel* to cancel your order",
+  "*stores* to change store",
+  "*human* to talk to a person",
 ].join("\n");

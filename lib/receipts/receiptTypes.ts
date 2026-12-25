@@ -3,7 +3,6 @@
  * Follows Confirmly Dynamic Digital Receipt Generation PRD (Sections 8, 9, 18, 22).
  */
 
-export type ReceiptSettlementStatus = "PENDING" | "SETTLED" | "FAILED";
 export type ReceiptPaymentMethod = "CARD" | "BANK_TRANSFER" | "USSD" | "WALLET" | string;
 export type ReceiptStatus = "GENERATED" | "SENT" | "DELIVERED" | "REVOKED";
 
@@ -41,7 +40,6 @@ export interface ReceiptData {
     paidAt: Date | string;
     method: ReceiptPaymentMethod;
     providerReference: string;
-    settlementStatus: ReceiptSettlementStatus;
   };
 
   items: ReceiptItem[];
@@ -85,7 +83,6 @@ export interface ReceiptLayoutConfig {
     paidOn: ReceiptFieldLayout;
     paymentMethod: ReceiptFieldLayout;
     providerReference: ReceiptFieldLayout;
-    settlement: ReceiptFieldLayout;
     totalPaid: ReceiptFieldLayout;
   };
   items: {

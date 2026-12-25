@@ -85,11 +85,11 @@ export async function validateBankAccount(
     return {
       status: "FEATURE_UNAVAILABLE",
       message:
-        "Account validation is not enabled on this Monnify account yet.",
+        "We can't check bank accounts right now.",
     };
   }
   return {
     status: "PROVIDER_ERROR",
-    message: lastError?.message ?? "Monnify validation failed",
+    message: lastError?.message ?? "The bank account check failed",
   };
 }

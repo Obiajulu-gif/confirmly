@@ -73,7 +73,7 @@ export async function ensureSubaccount(input: {
     }
     return {
       status: "FAILED",
-      message: "Monnify returned no subaccount code.",
+      message: "The payment provider returned no account code.",
     };
   } catch (err) {
     if (isFeatureUnavailable(err)) {
@@ -83,7 +83,7 @@ export async function ensureSubaccount(input: {
       return {
         status: "ACTIVATION_REQUIRED",
         message:
-          "The Sub Account feature is not enabled on the platform's Monnify sandbox account. Enable it in the Monnify dashboard (or contact Monnify support), then re-run setup.",
+          "Direct bank payouts aren't enabled on the payment account yet.",
       };
     }
     return {

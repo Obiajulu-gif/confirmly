@@ -25,7 +25,6 @@ export function generateTextLayer(
   const paidOnFormatted = formatReceiptDate(data.payment.paidAt);
   const paymentMethodFormatted = data.payment.method;
   const providerRefFormatted = data.payment.providerReference;
-  const settlementFormatted = data.payment.settlementStatus;
   const totalPaidFormatted = formatCurrency(
     data.totals.totalPaidKobo,
     data.totals.currency || "NGN"
@@ -101,12 +100,7 @@ export function generateTextLayer(
     renderTextPath(fonts.semiBold, providerRefFormatted, fields.providerReference.x, fields.providerReference.y, fields.providerReference.fontSize, "end")
   );
 
-  // 7. SETTLEMENT
-  paths.push(
-    renderTextPath(fonts.semiBold, settlementFormatted, fields.settlement.x, fields.settlement.y, fields.settlement.fontSize, "end")
-  );
-
-  // 8. ITEMS SECTION (PRD Section 13)
+  // 7. ITEMS SECTION (PRD Section 13)
   const currency = data.totals.currency || "NGN";
   const items = data.items || [];
   const maxRows = itemsLayout.maxVisibleRows || 5;
@@ -152,7 +146,7 @@ export function generateTextLayer(
     currentY += lineHeight;
   }
 
-  // 9. PICKUP / DELIVERY ROW
+  // 8. PICKUP / DELIVERY ROW
   const isPickup = data.order.deliveryMethod === "PICKUP" || !data.totals.deliveryFeeKobo;
   const deliveryLabel = isPickup
     ? "Pickup:"
@@ -164,7 +158,7 @@ export function generateTextLayer(
     renderTextPath(fonts.semiBold, deliveryAmount, pickupDelivery.rightX, currentY, pickupDelivery.fontSize, "end")
   );
 
-  // 10. TOTAL PAID
+  // 9. TOTAL PAID
   paths.push(
     renderTextPath(fonts.bold, totalPaidFormatted, fields.totalPaid.x, fields.totalPaid.y, fields.totalPaid.fontSize, "end")
   );

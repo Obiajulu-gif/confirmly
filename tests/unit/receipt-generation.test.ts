@@ -84,7 +84,6 @@ describe("Dynamic SVG Text Layer (PRD Section 7, 12, 13)", () => {
       paidAt: "2026-09-05T05:57:00Z",
       method: "CARD",
       providerReference: "MNFY...0218",
-      settlementStatus: "PENDING",
     },
     items: [
       { name: "Arduino Kit", quantity: 1, amountKobo: 20000 },
@@ -176,7 +175,6 @@ describe("Complete Receipt Generation with Sharp (PRD Section 21, 35)", () => {
         paidAt: new Date("2026-08-15T14:30:00Z"),
         method: "BANK_TRANSFER",
         providerReference: "MNFY...9876",
-        settlementStatus: "SETTLED",
       },
       items: [
         { name: "Raspberry Pi 5", quantity: 2, amountKobo: 1800000 },

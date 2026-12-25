@@ -77,7 +77,7 @@ export async function sendAbandonedOrderNudges(
     const message =
       conversation.state === "PAYMENT_PENDING"
         ? await paymentPendingText(conversation.merchantId, conversation.customerId)
-        : "👋 Your order is ready to confirm whenever you are — just tap *Confirm* on the summary above, or reply *cart* to review it. Reply *cancel* if you've changed your mind.";
+        : "Your order isn't confirmed yet. Tap *Confirm order* above, reply *cart* to see it, or *cancel* to drop it.";
 
     try {
       await sendToCustomer({
@@ -129,12 +129,12 @@ async function paymentPendingText(
   });
   if (order) {
     return [
-      `👋 Your order *${order.reference}* is still waiting for payment.`,
+      `Your order *${order.reference}* is waiting for payment.`,
       "",
-      `Amount due: *${formatNaira(order.totalKobo)}*`,
+      `To pay: *${formatNaira(order.totalKobo)}*`,
       "",
-      "Reply *check payment* for the live status, or *cancel* to drop it. We verify every payment automatically — no screenshots needed.",
+      "Reply *check payment* if you've paid, or *cancel* to drop it.",
     ].join("\n");
   }
-  return "👋 You have an order waiting for payment. Reply *check payment* for the live status, or *cancel* to drop it.";
+  return "You have an order waiting for payment. Reply *check payment* if you've paid, or *cancel* to drop it.";
 }

@@ -1,5 +1,6 @@
 import "server-only";
 import { requireEnv } from "@/lib/env";
+import { koraFetch } from "@/lib/kora/proxy";
 import { koboToNairaAmount } from "@/lib/money";
 import type {
   CheckoutRequest,
@@ -53,9 +54,9 @@ export async function koraRequest<T>(
   const token = e[keyName];
   const url = `${e.KORA_BASE_URL.replace(/\/+$/, "")}${API_PREFIX}${path}`;
 
-  let res: Response;
+  let res: Awaited<ReturnType<typeof koraFetch>>;
   try {
-    res = await fetch(url, {
+    res = await koraFetch(url, {
       method: options.method ?? "GET",
       headers: {
         Authorization: `Bearer ${token}`,
@@ -64,7 +65,6 @@ export async function koraRequest<T>(
       },
       body: options.body === undefined ? undefined : JSON.stringify(options.body),
       signal: AbortSignal.timeout(TIMEOUT_MS),
-      cache: "no-store",
     });
   } catch (err) {
     throw new KoraError(
@@ -124,12 +124,42 @@ interface InitializeChargeData {
   checkout_url?: string;
 }
 
+/** Kora's code when split payments are not switched on for our account. */
+export const KORA_SPLIT_NOT_ENABLED = "AA020";
+
+/** One merchant's fixed share of a charge. */
+export interface KoraSplit {
+  /** The merchant's bank account in Kora, e.g. KPY-SPA-12345. */
+  accountRef: string;
+  shareKobo: number;
+}
+
 /**
- * Creates a hosted checkout (Checkout Redirect). Funds settle to the
- * Confirmly Kora balance; merchant payouts are handled separately.
+ * Kora's `split_configuration`. A flat split, because percentage splits may
+ * send recipients at most 70%. `value` must be a string.
+ */
+export function buildKoraSplit(split: KoraSplit, chargeKobo: number) {
+  if (split.shareKobo <= 0 || split.shareKobo >= chargeKobo) {
+    throw new KoraError("The merchant's share must be less than the amount charged.", 0);
+  }
+  return {
+    split_type: "flat",
+    split_accounts: [
+      {
+        value: String(koboToNairaAmount(split.shareKobo)),
+        split_account_reference: split.accountRef,
+      },
+    ],
+  };
+}
+
+/**
+ * Creates a hosted checkout (Checkout Redirect). With `split`, Kora pays the
+ * merchant's share to their bank and the rest stays in the Confirmly Kora
+ * balance; without it, everything settles to that balance.
  */
 export async function initializeCharge(
-  input: CheckoutRequest & { notificationUrl: string }
+  input: CheckoutRequest & { notificationUrl: string; split?: KoraSplit }
 ): Promise<CreatedPayment> {
   const amount = koboToNairaAmount(input.amountKobo);
   const res = await koraRequest<InitializeChargeData>("/charges/initialize", {
@@ -150,6 +180,9 @@ export async function initializeCharge(
       // The customer pays Kora's collection fee on top of the order total.
       // Explicit: defaults differ between Kora endpoints.
       merchant_bears_cost: false,
+      ...(input.split
+        ? { split_configuration: buildKoraSplit(input.split, input.amountKobo) }
+        : {}),
     },
   });
   return {

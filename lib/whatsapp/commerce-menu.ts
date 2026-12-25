@@ -79,13 +79,13 @@ async function sendStoreDirectory(waId: string): Promise<void> {
   });
 
   if (!stores.length) {
-    await sendText(waId, "No stores are live right now. Please check back soon.");
+    await sendText(waId, "No stores are open yet. Please check back soon.");
     return;
   }
 
   await sendList(
     waId,
-    'Welcome to Confirmly. Choose a store below, or type "find <name>" to search.',
+    'Welcome to Confirmly. Choose a store, or type "find <name>".',
     "Browse stores",
     stores.map((store) => ({
       id: `store:${store.id}`,
@@ -142,7 +142,7 @@ async function sendStoreSearchResults(
   if (!stores.length) {
     await sendText(
       waId,
-      `No stores match "${query}". Reply "stores" to see every shop, or try another name.`
+      `No stores match "${query}". Reply "stores" to see all stores.`
     );
     return;
   }
@@ -200,7 +200,7 @@ async function sendProductSearchResults(
   if (!matches.length) {
     await sendText(
       waId,
-      `No products match "${query}" in ${context.merchant.name}. Send MENU to browse everything, or try another word.`
+      `No products match "${query}" in ${context.merchant.name}. Reply MENU to see everything.`
     );
     return;
   }
@@ -214,7 +214,7 @@ async function sendProductSearchResults(
         title: product.name.slice(0, 24),
         description: `${formatNaira(product.priceKobo)}${product.description ? ` · ${product.description}` : ""}`,
       })),
-      { id: "commerce:menu", title: "Back to categories" },
+      { id: "commerce:menu", title: "Back" },
     ].slice(0, 10)
   );
   logger.info("whatsapp product search sent", {
@@ -399,7 +399,7 @@ async function sendCatalogue(
       "Choose action",
       [
         { id: "commerce:change_store", title: "Change store" },
-        { id: "talk_merchant", title: "Talk to merchant" },
+        { id: "talk_merchant", title: "Talk to the store" },
       ]
     );
     return;
@@ -434,8 +434,8 @@ async function sendCatalogue(
 
   await sendList(
     waId,
-    `You are shopping from ${context.merchant.name}. Choose a category or browse every product.`,
-    "View catalogue",
+    `${context.merchant.name}: choose a category.`,
+    "View products",
     rows.slice(0, 10)
   );
   logger.info("whatsapp catalogue menu sent", {
@@ -469,7 +469,7 @@ async function sendProducts(
   if (!products.length) {
     await sendText(
       waId,
-      "No available products were found there. Send MENU to browse the catalogue again."
+      "Nothing available there. Reply MENU to see products."
     );
     return;
   }
@@ -486,7 +486,7 @@ async function sendProducts(
         title: product.name,
         description: `${formatNaira(product.priceKobo)}${product.description ? ` · ${product.description}` : ""}`,
       })),
-      { id: "commerce:menu", title: "Back to categories" },
+      { id: "commerce:menu", title: "Back" },
     ].slice(0, 10)
   );
 }
@@ -567,17 +567,17 @@ async function sendLocationOptions(
     await sendText(
       waId,
       quote && !quote.ok && quote.reason === "out_of_range"
-        ? `That location is ${quote.km?.toFixed(1)} km away, outside this store's delivery range. Send AGENT to talk to the merchant.`
-        : "This store has not configured delivery areas yet. Send AGENT to talk to the merchant."
+        ? `That location is ${quote.km?.toFixed(1)} km away, which is too far for this store. Reply AGENT to talk to them.`
+        : "This store hasn't set delivery areas yet. Reply AGENT to talk to them."
     );
     return;
   }
 
   const intro = quote?.ok
-    ? `Location received — about ${quote.km.toFixed(1)} km from the store, so delivery is ${formatNaira(quote.feeKobo)}. Tap *This location* to use it, or pick an area instead.`
+    ? `Delivery here is ${formatNaira(quote.feeKobo)} (about ${quote.km.toFixed(1)} km). Tap *This location*, or choose an area.`
     : quote && !quote.ok && quote.reason === "out_of_range"
-      ? `Location received — it's ${quote.km?.toFixed(1)} km away, outside this store's delivery range. Choose an area or pickup instead.`
-      : "Location received. Choose the closest supported option. Fees come only from the merchant's configured delivery areas.";
+      ? `That's ${quote.km?.toFixed(1)} km away, which is too far for this store. Choose an area or pickup.`
+      : "Got your location. Choose the closest area.";
 
   await sendList(waId, intro, "Choose delivery", [
     ...distanceRow,
@@ -595,7 +595,7 @@ async function sendLocationOptions(
           },
         ]
       : []),
-    { id: "talk_merchant", title: "Talk to merchant" },
+    { id: "talk_merchant", title: "Talk to the store" },
   ].slice(0, 10));
 }
 
@@ -654,7 +654,7 @@ async function previewProductSelection(
   if (!product) {
     await sendText(
       message.from,
-      "That product is no longer available. Send MENU to browse again."
+      "That product is no longer available. Reply MENU to see products."
     );
     return { handled: true };
   }
@@ -666,11 +666,11 @@ async function previewProductSelection(
     env().ALLOW_UNAPPROVED_AI_PRODUCT_IMAGES;
   const disclosure =
     product.imageSource === "AI_GENERATED"
-      ? "AI-generated product illustration — actual item may vary."
+      ? "AI-made picture. The real item may look different."
       : product.imageSource === "MERCHANT_UPLOAD"
-        ? "Merchant-provided product photo."
+        ? "Photo from the store."
         : product.imageSource === "EXTERNAL_URL"
-          ? "Product image supplied by the merchant."
+          ? "Photo from the store."
           : "";
 
   let imageSent = false;
@@ -696,17 +696,13 @@ async function previewProductSelection(
   }
 
   if (!imageSent) {
-    const unavailable =
-      product.imageSource === "AI_GENERATED" && !allowGenerated
-        ? "The AI illustration is waiting for merchant approval."
-        : "The merchant has not added a customer-ready product photo yet.";
-    await sendText(message.from, `${details.text}\n\n${unavailable}`);
+    await sendText(message.from, `${details.text}\n\nNo photo yet.`);
   }
 
   await sendButtons(message.from, "What would you like to do?", [
     { id: `commerce:add:${product.id}:1`, title: "Add 1 to order" },
     { id: `commerce:quantity:${product.id}`, title: "Choose quantity" },
-    { id: "commerce:products_back", title: "Back to products" },
+    { id: "commerce:products_back", title: "Back" },
   ]);
   return { handled: true };
 }
@@ -725,7 +721,7 @@ async function forwardProductQuantity(
   ) {
     await sendText(
       message.from,
-      "That product or quantity is no longer available. Send MENU to browse again."
+      "That product or quantity is no longer available. Reply MENU to see products."
     );
     return { handled: true };
   }
@@ -760,7 +756,7 @@ async function sendQuantityOptions(
   const maximum = Math.min(9, product.stockQuantity);
   await sendList(
     message.from,
-    `Choose the quantity of ${product.name}.`,
+    `How many ${product.name}?`,
     "Choose quantity",
     [
       ...Array.from({ length: maximum }, (_, index) => ({
@@ -768,7 +764,7 @@ async function sendQuantityOptions(
         title: `${index + 1}`,
         description: `${index + 1} × ${formatNaira(product.priceKobo)}`,
       })),
-      { id: "commerce:products_back", title: "Back to products" },
+      { id: "commerce:products_back", title: "Back" },
     ].slice(0, 10)
   );
 }
@@ -791,7 +787,7 @@ async function handleFlowReply(
   if (!token) {
     await sendText(
       message.from,
-      "That order form response was incomplete. Send MENU to try again."
+      "That form wasn't complete. Reply MENU to try again."
     );
     return { handled: true };
   }
@@ -807,7 +803,7 @@ async function handleFlowReply(
   if (!session || session.completedAt) {
     await sendText(
       message.from,
-      "That order form has expired or was already submitted. Send MENU to start again."
+      "That form has expired or was already sent. Reply MENU to start again."
     );
     return { handled: true };
   }
@@ -817,7 +813,7 @@ async function handleFlowReply(
   if (!state.merchantId || !items.length) {
     await sendText(
       message.from,
-      "Please reopen the order form and complete your selection."
+      "Please open the form again and finish your order."
     );
     return { handled: true };
   }
@@ -829,7 +825,7 @@ async function handleFlowReply(
   if (!context) {
     await sendText(
       message.from,
-      "That store is no longer available. Send STORES to choose another one."
+      "That store is no longer available. Reply STORES to choose another."
     );
     return { handled: true };
   }

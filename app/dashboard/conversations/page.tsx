@@ -2,21 +2,19 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import type { Prisma } from "@prisma/client";
 import { prisma } from "@/lib/db";
-import { Badge, Card, EmptyState, stateTone } from "@/components/ui";
+import { Badge, Card, EmptyState, stateLabel, stateTone } from "@/components/ui";
 import { getDashboardScope, scopedBranchIds } from "@/lib/business/scope";
 import { AutoRefresh } from "./auto-refresh";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Conversations" };
+export const metadata = { title: "Chats" };
 
 const FILTERS = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread" },
   { key: "attention", label: "Needs attention" },
-  { key: "human", label: "Human" },
-  { key: "bot", label: "Bot" },
-  { key: "payment", label: "Payment pending" },
-  { key: "completed", label: "Completed" },
+  { key: "human", label: "You're replying" },
+  { key: "payment", label: "Waiting for payment" },
 ] as const;
 
 type FilterKey = (typeof FILTERS)[number]["key"];
@@ -35,12 +33,8 @@ function filterWhere(filter: FilterKey): Prisma.ConversationWhereInput {
       return { state: "HUMAN_REQUIRED" };
     case "human":
       return { automationMode: "HUMAN" };
-    case "bot":
-      return { automationMode: "AUTO" };
     case "payment":
       return { state: "PAYMENT_PENDING" };
-    case "completed":
-      return { state: "COMPLETED" };
     default:
       return {};
   }
@@ -105,7 +99,7 @@ export default async function ConversationsPage({
       <AutoRefresh intervalMs={6000} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold tracking-tight text-ink-900">
-          Conversations
+          Chats
         </h1>
         {unreadCount > 0 ? <Badge tone="info">{unreadCount} unread</Badge> : null}
       </div>
@@ -137,7 +131,7 @@ export default async function ConversationsPage({
             type="search"
             name="q"
             defaultValue={query}
-            placeholder="Search name, number, order ref or message…"
+            placeholder="Search chats"
             aria-label="Search conversations"
             className="min-w-0 flex-1 rounded-lg border border-ink-900/10 bg-surface px-3 py-2 text-sm"
           />
@@ -151,8 +145,8 @@ export default async function ConversationsPage({
 
         {conversations.length === 0 ? (
           <EmptyState
-            title="No conversations match"
-            hint="Chats appear when customers message your WhatsApp number."
+            title={query || filter !== "all" ? "No chats match" : "No chats yet"}
+            hint="Customers' WhatsApp messages appear here."
           />
         ) : (
           <ul className="divide-y divide-ink-900/5">
@@ -194,12 +188,10 @@ export default async function ConversationsPage({
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                       {conversation.automationMode === "HUMAN" ? (
-                        <Badge tone="info">Human</Badge>
-                      ) : (
-                        <Badge tone="neutral">Auto</Badge>
-                      )}
+                        <Badge tone="info">You&apos;re replying</Badge>
+                      ) : null}
                       <Badge tone={stateTone(conversation.state)}>
-                        {conversation.state}
+                        {stateLabel(conversation.state)}
                       </Badge>
                     </div>
                   </Link>

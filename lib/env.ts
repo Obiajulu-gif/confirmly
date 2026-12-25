@@ -110,6 +110,40 @@ const envSchema = z.object({
   KORA_BASE_URL: z.string().url().default("https://api.korapay.com"),
   KORA_SECRET_KEY: z.string().min(1).optional(),
   KORA_PUBLIC_KEY: z.string().min(1).optional(),
+  /**
+   * Fixie proxy URL (contains a password). Sends Kora calls from Fixie's fixed
+   * IPs, for Kora's IP whitelist. Unset = call Kora directly.
+   */
+  FIXIE_URL: z
+    .string()
+    .url()
+    .regex(/^https?:\/\//, "must start with http:// or https://")
+    .optional(),
+  /**
+   * Send each sale straight to the merchant's bank with Kora split payments.
+   * Keep off until Kora enables splits on the account (error AA020 until then).
+   * While off, Kora sales collect in the Confirmly balance.
+   */
+  KORA_SPLIT_ENABLED: z
+    .string()
+    .transform((value) => value === "true" || value === "1")
+    .default("false"),
+  /**
+   * Send ordinary Kora withdrawals as soon as merchants ask. Anything outside
+   * the limits in lib/payments/fees.ts still waits for an admin.
+   */
+  KORA_AUTO_PAYOUT_ENABLED: z
+    .string()
+    .transform((value) => value === "true" || value === "1")
+    .default("false"),
+  /**
+   * Ask new store owners for a BVN or NIN during onboarding. Keep off until Kora
+   * enables Identity on the account: checks answer 403 before that.
+   */
+  KORA_IDENTITY_ENABLED: z
+    .string()
+    .transform((value) => value === "true" || value === "1")
+    .default("false"),
   /** Only for the direct card API / encrypted payouts — not used by hosted checkout. */
   KORA_ENCRYPTION_KEY: z.string().min(1).optional(),
   /**
@@ -118,6 +152,18 @@ const envSchema = z.object({
    * Kora may email receipts to it. Falls back to the EMAIL_FROM domain.
    */
   PAYMENT_FALLBACK_EMAIL_DOMAIN: z.string().min(3).optional(),
+
+  /** GIG Logistics delivery. Off by default; staging host by default. */
+  GIGL_ENABLED: z
+    .string()
+    .transform((value) => value === "true" || value === "1")
+    .default("false"),
+  GIGL_BASE_URL: z
+    .string()
+    .url()
+    .default("https://dev-thirdpartynode.theagilitysystems.com"),
+  GIGL_EMAIL: z.string().min(1).optional(),
+  GIGL_PASSWORD: z.string().min(1).optional(),
 
   DEMO_MODE: z
     .string()

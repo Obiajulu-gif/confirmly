@@ -22,6 +22,13 @@ enum PaymentProfileStatus {
   VALIDATION_FAILED
 }
 
+enum KoraSetupStatus {
+  WAITING
+  ADDED
+  READY
+  PROBLEM
+}
+
 enum SubaccountStatus {
   NOT_CREATED
   ACTIVE
@@ -226,6 +233,30 @@ model User {
   businessMemberships  BusinessMembership[]
   invitationsSent      BranchAgentInvitation[] @relation("InvitedBy")
   withdrawalsRequested Withdrawal[]            @relation("RequestedBy")
+  identityChecks       IdentityCheck[]
+}
+
+enum IdentityCheckStatus {
+  PENDING
+  VERIFIED
+  NOT_MATCHED
+}
+
+/// One BVN or NIN check of a store owner. The full number is never stored.
+model IdentityCheck {
+  id                String              @id @default(cuid())
+  userId            String
+  user              User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idType            String
+  last4             String
+  firstName         String
+  lastName          String
+  status            IdentityCheckStatus @default(PENDING)
+  providerReference String?
+  consentAt         DateTime
+  createdAt         DateTime            @default(now())
+
+  @@index([userId, createdAt])
 }
 
 model MerchantMembership {
@@ -258,37 +289,37 @@ model PasswordResetToken {
  * branches under one owning Business (nullable until backfilled).
  */
 model Merchant {
-  id           String       @id @default(cuid())
+  id                  String       @id @default(cuid())
   /**
    * Owning Business (the top-level account). Nullable during rollout.
    */
-  businessId   String?
-  business     Business?    @relation(fields: [businessId], references: [id], onDelete: SetNull)
-  name         String
-  slug         String       @unique
+  businessId          String?
+  business            Business?    @relation(fields: [businessId], references: [id], onDelete: SetNull)
+  name                String
+  slug                String       @unique
   /**
    * WhatsApp store code customers type to select this shop (e.g. ADASTYLES).
    */
-  storeCode    String       @unique
-  email        String
-  category     String?
-  description  String?
-  supportEmail String?
-  logoUrl      String?
-  phoneNumber  String?
-  address      String?
-  stateRegion  String?
-  country      String       @default("Nigeria")
-  currency     String       @default("NGN")
+  storeCode           String       @unique
+  email               String
+  category            String?
+  description         String?
+  supportEmail        String?
+  logoUrl             String?
+  phoneNumber         String?
+  address             String?
+  stateRegion         String?
+  country             String       @default("Nigeria")
+  currency            String       @default("NGN")
   /**
    * `active` stays the customer-facing on/off (WhatsApp filters on it).
    */
-  active       Boolean      @default(true)
+  active              Boolean      @default(true)
   /**
    * Branch lifecycle; ACTIVE mirrors active=true, SUSPENDED/CLOSED => false.
    */
-  status       BranchStatus @default(ACTIVE)
-  onboardedAt  DateTime?
+  status              BranchStatus @default(ACTIVE)
+  onboardedAt         DateTime?
   /**
    * Distance-based delivery (optional). When the store location, base fee and
    * per-km rate are all set, customers can share a WhatsApp location pin and
@@ -299,8 +330,8 @@ model Merchant {
   deliveryBaseFeeKobo Int?
   deliveryPerKmKobo   Int?
   deliveryMaxKm       Float?
-  createdAt    DateTime     @default(now())
-  updatedAt    DateTime     @updatedAt
+  createdAt           DateTime     @default(now())
+  updatedAt           DateTime     @updatedAt
 
   memberships       MerchantMembership[]
   paymentProfiles   MerchantPaymentProfile[]
@@ -360,6 +391,22 @@ model MerchantPaymentProfile {
   splitPercentage     Int                  @default(100)
   active              Boolean              @default(false)
   lastValidatedAt     DateTime?
+  /**
+   * Kora has no API for split recipients: a platform admin adds the account in
+   * Kora's dashboard and records the reference here. Null on profiles saved
+   * before Kora; those count as WAITING while Kora is the active provider.
+   */
+  koraStatus          KoraSetupStatus?
+  /**
+   * Split recipient reference from Kora's dashboard, e.g. KPY-SPA-12345.
+   */
+  koraSplitRef        String?
+  /**
+   * Why setup is stuck. Shown to the merchant.
+   */
+  koraProblem         String?
+  koraReadyAt         DateTime?
+  koraReadyBy         String?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
@@ -478,26 +525,28 @@ model DeliveryZone {
 }
 
 model Customer {
-  id             String   @id @default(cuid())
-  merchantId     String
-  merchant       Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  waId           String
-  phoneNumber    String
-  name           String?
-  email          String?
+  id                String    @id @default(cuid())
+  merchantId        String
+  merchant          Merchant  @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  waId              String
+  phoneNumber       String
+  name              String?
+  email             String?
   /**
    * Optional referral code captured at first-time onboarding.
    */
-  referralCode   String?
-  defaultAddress String?
-  /** Last WhatsApp location pin the customer shared (for distance pricing). */
+  referralCode      String?
+  defaultAddress    String?
+  /**
+   * Last WhatsApp location pin the customer shared (for distance pricing).
+   */
   lastLatitude      Float?
   lastLongitude     Float?
   lastLocationLabel String?
   lastLocationAt    DateTime?
-  optedIn        Boolean  @default(true)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  optedIn           Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   conversations Conversation[]
   messages      WhatsAppMessage[]
@@ -591,33 +640,35 @@ model WhatsAppMessage {
 }
 
 model Order {
-  id               String           @id @default(cuid())
-  reference        String           @unique
-  merchantId       String
-  merchant         Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
-  customerId       String
-  customer         Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
-  conversationId   String?
-  conversation     Conversation?    @relation(fields: [conversationId], references: [id], onDelete: SetNull)
-  state            OrderState       @default(DRAFT)
-  fulfilmentStatus FulfilmentStatus @default(AWAITING_PAYMENT)
-  subtotalKobo     Int
-  deliveryFeeKobo  Int              @default(0)
-  discountKobo     Int              @default(0)
-  totalKobo        Int
-  deliveryMethod   String?
-  deliveryAddress  String?
-  deliveryZone     String?
-  /** Set when delivery was priced by distance from a shared location pin. */
+  id                 String           @id @default(cuid())
+  reference          String           @unique
+  merchantId         String
+  merchant           Merchant         @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  customerId         String
+  customer           Customer         @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  conversationId     String?
+  conversation       Conversation?    @relation(fields: [conversationId], references: [id], onDelete: SetNull)
+  state              OrderState       @default(DRAFT)
+  fulfilmentStatus   FulfilmentStatus @default(AWAITING_PAYMENT)
+  subtotalKobo       Int
+  deliveryFeeKobo    Int              @default(0)
+  discountKobo       Int              @default(0)
+  totalKobo          Int
+  deliveryMethod     String?
+  deliveryAddress    String?
+  deliveryZone       String?
+  /**
+   * Set when delivery was priced by distance from a shared location pin.
+   */
   deliveryLatitude   Float?
   deliveryLongitude  Float?
   deliveryDistanceKm Float?
-  notes            String?
-  confirmedAt      DateTime?
-  paidAt           DateTime?
-  fulfilledAt      DateTime?
-  createdAt        DateTime         @default(now())
-  updatedAt        DateTime         @updatedAt
+  notes              String?
+  confirmedAt        DateTime?
+  paidAt             DateTime?
+  fulfilledAt        DateTime?
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
 
   items            OrderItem[]
   payment          Payment?
@@ -691,14 +742,61 @@ model Payment {
    * True when the checkout fell back to the platform default account.
    */
   routedToPlatform        Boolean         @default(false)
+  /**
+   * Confirmly's service fee, included in expectedAmountKobo. Kora only.
+   */
+  platformFeeKobo         Int             @default(0)
+  /**
+   * Kora split recipient this checkout pays — snapshot, never recomputed. When
+   * set, Kora pays the merchant's bank, so nothing is added to the wallet.
+   */
+  koraSplitRef            String?
   sanitizedResponse       Json?
   verifiedAt              DateTime?
   createdAt               DateTime        @default(now())
   updatedAt               DateTime        @updatedAt
 
   settlement Settlement?
+  refunds    Refund[]
 
   @@index([state])
+}
+
+enum RefundStatus {
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+/**
+ * Money returned to a customer through Kora, in full or in part.
+ */
+model Refund {
+  id                String       @id @default(cuid())
+  /**
+   * Ours; Kora accepts each reference once.
+   */
+  reference         String       @unique
+  paymentId         String
+  payment           Payment      @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  amountKobo        Int
+  /**
+   * The part taken from the merchant's wallet.
+   */
+  merchantDebitKobo Int          @default(0)
+  reason            String
+  status            RefundStatus @default(PROCESSING)
+  failureReason     String?
+  /**
+   * Email of the platform admin who made it.
+   */
+  requestedBy       String
+  completedAt       DateTime?
+  createdAt         DateTime     @default(now())
+  updatedAt         DateTime     @updatedAt
+
+  @@index([paymentId])
+  @@index([status])
 }
 
 model Settlement {
@@ -941,16 +1039,20 @@ model WalletLedgerEntry {
   amountKobo   Int
   paymentId    String?
   withdrawalId String?
+  refundId     String?
   memo         String?
   createdAt    DateTime        @default(now())
 
   @@unique([type, paymentId])
+  @@unique([type, withdrawalId])
+  @@unique([type, refundId])
   @@index([businessId, createdAt])
   @@index([branchId, createdAt])
 }
 
 /**
- * Merchant-initiated withdrawal request (no real payout transfer in v1).
+ * Merchant-initiated withdrawal. A platform admin sends it through Kora
+ * (lib/payments/kora-transfers.ts).
  */
 model Withdrawal {
   id                String           @id @default(cuid())
@@ -962,6 +1064,24 @@ model Withdrawal {
   status            WithdrawalStatus @default(REQUESTED)
   destinationMasked String?
   reference         String           @unique
+  /**
+   * Bank account (MerchantPaymentProfile) chosen when it was requested.
+   */
+  payoutProfileId   String?
+  /**
+   * Taken from amountKobo; the bank receives the rest.
+   */
+  feeKobo           Int              @default(0)
+  /**
+   * Set once sent. `reference` is also our reference with the provider.
+   */
+  provider          PaymentProvider?
+  /**
+   * What the provider charged Confirmly.
+   */
+  providerFeeKobo   Int?
+  sentAt            DateTime?
+  sentBy            String?
   failureReason     String?
   createdAt         DateTime         @default(now())
   completedAt       DateTime?

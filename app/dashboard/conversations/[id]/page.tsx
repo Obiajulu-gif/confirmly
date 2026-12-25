@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { canAccessBranch, getBusinessSession } from "@/lib/authz/business-access";
-import { Badge, Card, stateTone } from "@/components/ui";
+import { Badge, Card, stateLabel, stateTone } from "@/components/ui";
 import { toggleAutomationAction } from "../actions";
 import { ReplyForm } from "./reply-form";
 import { AutoRefresh } from "../auto-refresh";
@@ -62,7 +62,7 @@ export default async function ConversationDetailPage({
             href="/dashboard/conversations"
             className="text-sm font-medium text-ink-500 hover:text-brand-700"
           >
-            ← Conversations
+            ← Chats
           </Link>
           <h1 className="break-words text-2xl font-bold tracking-tight text-ink-900">
             {conversation.customer.name ?? conversation.customer.phoneNumber}
@@ -70,15 +70,15 @@ export default async function ConversationDetailPage({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge tone={conversation.automationMode === "HUMAN" ? "info" : "neutral"}>
-            {conversation.automationMode === "HUMAN" ? "Human mode" : "Bot mode"}
+            {conversation.automationMode === "HUMAN" ? "You're replying" : "Assistant is replying"}
           </Badge>
-          <Badge tone={stateTone(conversation.state)}>{conversation.state}</Badge>
+          <Badge tone={stateTone(conversation.state)}>{stateLabel(conversation.state)}</Badge>
         </div>
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="lg:col-span-2">
-          <Card title="Transcript">
+          <Card title="Messages">
             {conversation.messages.length === 0 ? (
               <p className="text-sm text-ink-500">No messages yet.</p>
             ) : (
@@ -122,11 +122,11 @@ export default async function ConversationDetailPage({
         </div>
 
         <div className="space-y-6">
-          <Card title="Automation">
+          <Card title="Who replies">
             <p className="text-sm text-ink-500">
               {conversation.automationMode === "HUMAN"
-                ? "You're handling this chat. The assistant stays silent until you resume automation."
-                : "The assistant is handling this chat. Take over to reply personally."}
+                ? "The assistant won't reply until you hand the chat back."
+                : "Take over to reply yourself."}
             </p>
             <form action={toggleAutomationAction} className="mt-3">
               <input
@@ -139,18 +139,13 @@ export default async function ConversationDetailPage({
                 className="w-full rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700"
               >
                 {conversation.automationMode === "HUMAN"
-                  ? "Resume automation"
+                  ? "Hand back to assistant"
                   : "Take over chat"}
               </button>
             </form>
-            {conversation.pendingQuestion ? (
-              <p className="mt-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800 ring-1 ring-amber-200">
-                Pending question to customer: {conversation.pendingQuestion}
-              </p>
-            ) : null}
           </Card>
 
-          <Card title="Related orders">
+          <Card title="Orders">
             {conversation.orders.length === 0 ? (
               <p className="text-sm text-ink-500">No orders yet.</p>
             ) : (
@@ -163,7 +158,7 @@ export default async function ConversationDetailPage({
                     >
                       {order.reference}
                     </Link>
-                    <Badge tone={stateTone(order.state)}>{order.state}</Badge>
+                    <Badge tone={stateTone(order.state)}>{stateLabel(order.state)}</Badge>
                   </li>
                 ))}
               </ul>

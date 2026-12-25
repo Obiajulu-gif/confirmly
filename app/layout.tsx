@@ -62,7 +62,7 @@ const confirmlyBody = localFont({
 const siteUrl = "https://www.confirmliy.com";
 const siteTitle = "Confirmly — Turn WhatsApp orders into verified payments";
 const siteDescription =
-  "Confirmly converts WhatsApp conversations into structured, payment-ready orders, verifies payment through Monnify, and sends a trusted digital receipt.";
+  "Confirmly converts WhatsApp conversations into structured, payment-ready orders, verifies every payment, and sends a trusted digital receipt.";
 const googleSiteVerification =
   process.env.GOOGLE_SITE_VERIFICATION?.trim() || undefined;
 
@@ -81,7 +81,7 @@ export const metadata: Metadata = {
     "WhatsApp order management",
     "WhatsApp payments",
     "verified payments Nigeria",
-    "Monnify payment verification",
+    "payment verification",
     "digital receipts",
     "merchant order automation",
     "Confirmly",

@@ -43,7 +43,7 @@ export function NavDrawer({
   return (
     <div className={`fixed inset-0 z-50 lg:hidden ${open ? "" : "pointer-events-none"}`} aria-hidden={!open}>
       <div
-        className={`absolute inset-0 bg-black/50 backdrop-blur-[2px] transition-opacity duration-300 ${
+        className={`absolute inset-0 bg-black/30 backdrop-blur-[2px] transition-opacity duration-300 ${
           open ? "opacity-100" : "opacity-0"
         }`}
         onClick={onClose}
@@ -55,7 +55,7 @@ export function NavDrawer({
         aria-label={label}
         tabIndex={-1}
         inert={!open}
-        className={`absolute inset-y-0 ${side === "left" ? "left-0" : "right-0"} flex w-[min(20rem,86vw)] flex-col overflow-hidden bg-gradient-to-b from-night-800 via-night-900 to-night-900 text-white shadow-2xl outline-none transition-transform duration-300 ease-out ${
+        className={`absolute inset-y-0 ${side === "left" ? "left-0" : "right-0"} flex w-[min(20rem,86vw)] flex-col overflow-hidden bg-white text-ink-900 shadow-2xl outline-none transition-transform duration-300 ease-out ${
           open ? "translate-x-0" : hidden
         }`}
       >
@@ -63,7 +63,7 @@ export function NavDrawer({
           type="button"
           onClick={onClose}
           aria-label="Close menu"
-          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-white/60 transition hover:bg-white/10 hover:text-white"
+          className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-full text-ink-500 transition hover:bg-ink-900/5 hover:text-ink-900"
         >
           <X className="h-5 w-5" aria-hidden />
         </button>

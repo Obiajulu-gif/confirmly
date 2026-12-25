@@ -3,9 +3,6 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
-  Banknote,
-  Boxes,
-  CreditCard,
   LayoutDashboard,
   MessagesSquare,
   Package,
@@ -13,7 +10,6 @@ import {
   Receipt,
   Settings,
   Store,
-  UserCog,
   Wallet,
 } from "lucide-react";
 import type { BusinessRole } from "@/lib/authz/policy";
@@ -29,21 +25,19 @@ export type NavItem = {
    * are left out of the mobile "More" sidebar so no page is listed twice.
    */
   tab?: string;
+  /** Other pages reached through this entry's section tabs. */
+  also?: string[];
 };
 
 /** Single source for every dashboard nav surface (sidebar, tabs, drawer). */
 export const dashboardLinks: NavItem[] = [
-  { href: "/dashboard", label: "Overview", icon: LayoutDashboard, exact: true, tab: "Overview" },
+  { href: "/dashboard", label: "Home", icon: LayoutDashboard, exact: true, tab: "Home" },
   { href: "/dashboard/orders", label: "Orders", icon: Receipt, tab: "Orders" },
-  { href: "/dashboard/conversations", label: "Conversations", icon: MessagesSquare, tab: "Chats" },
-  { href: "/dashboard/products", label: "Products", icon: Package, tab: "Products" },
-  { href: "/dashboard/storefront", label: "WhatsApp store", icon: QrCode },
-  { href: "/dashboard/branches", label: "Branches", icon: Store, merchantOnly: true },
-  { href: "/dashboard/inventory", label: "Inventory", icon: Boxes },
-  { href: "/dashboard/payments", label: "Payments", icon: CreditCard, merchantOnly: true },
-  { href: "/dashboard/withdrawals", label: "Withdrawals", icon: Wallet, merchantOnly: true },
-  { href: "/dashboard/agents", label: "Agents", icon: UserCog, merchantOnly: true },
-  { href: "/dashboard/reports", label: "Reports", icon: Banknote },
+  { href: "/dashboard/conversations", label: "Chats", icon: MessagesSquare, tab: "Chats" },
+  { href: "/dashboard/products", label: "Products", icon: Package, tab: "Products", also: ["/dashboard/inventory", "/dashboard/delivery"] },
+  { href: "/dashboard/payments", label: "Money", icon: Wallet, merchantOnly: true, also: ["/dashboard/withdrawals", "/dashboard/settlement"] },
+  { href: "/dashboard/storefront", label: "Share store", icon: QrCode },
+  { href: "/dashboard/branches", label: "Team", icon: Store, merchantOnly: true, also: ["/dashboard/agents"] },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, merchantOnly: true },
 ];
 
@@ -51,8 +45,12 @@ export function visibleLinks(role: BusinessRole): NavItem[] {
   return dashboardLinks.filter((l) => role === "MERCHANT" || !l.merchantOnly);
 }
 
-export function isActive(link: Pick<NavItem, "href" | "exact">, pathname: string): boolean {
-  return link.exact ? pathname === link.href : pathname.startsWith(link.href);
+export function isActive(
+  link: Pick<NavItem, "href" | "exact" | "also">,
+  pathname: string
+): boolean {
+  if (link.exact) return pathname === link.href;
+  return [link.href, ...(link.also ?? [])].some((href) => pathname.startsWith(href));
 }
 
 /**
@@ -86,13 +84,13 @@ export function NavLinks({
             aria-current={active ? "page" : undefined}
             className={`group flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
               active
-                ? "bg-brand-500/15 text-brand-300 shadow-[inset_2px_0_0_0_#34d399]"
-                : "text-white/60 hover:bg-white/[0.05] hover:text-white"
+                ? "bg-brand-50 text-brand-800"
+                : "text-ink-700 hover:bg-ink-900/5 hover:text-ink-900"
             }`}
           >
             <Icon
               aria-hidden="true"
-              className={`h-4 w-4 shrink-0 transition ${active ? "opacity-100" : "opacity-50 group-hover:opacity-90"}`}
+              className={`h-4 w-4 shrink-0 transition ${active ? "opacity-100" : "opacity-60 group-hover:opacity-100"}`}
             />
             <span className="truncate">{link.label}</span>
           </Link>

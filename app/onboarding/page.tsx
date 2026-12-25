@@ -6,21 +6,26 @@ import {
   Landmark,
   MessageSquareText,
   PackageOpen,
+  ShieldCheck,
 } from "lucide-react";
 import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
-import { getSettlementBanks } from "@/lib/payments/gateway";
+import { getBusinessSession } from "@/lib/authz/business-access";
+import { activeGateway, getSettlementBanks } from "@/lib/payments/gateway";
 import type { Bank } from "@/lib/payments/types";
 import { ConfirmlyLogo } from "@/components/logo";
+import { SubmitButton } from "@/components/submit-button";
 import { logoutAction } from "@/app/(auth)/login/actions";
-import { BusinessForm, SettlementForm } from "./wizard-forms";
+import { identityRequired, needsIdentityCheck } from "@/lib/merchants/identity";
+import { splitName } from "@/lib/merchants/names";
+import { BusinessForm, IdentityForm, SettlementForm } from "./wizard-forms";
 import { finishOnboardingAction, starterCatalogueAction } from "./actions";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Set up your business" };
 
-/** Common Nigerian banks — fallback when the Monnify bank API is unreachable. */
+/** Common Nigerian banks — fallback when the live bank list is unreachable. */
 const FALLBACK_BANKS: Bank[] = [
   { name: "Access Bank", code: "044" },
   { name: "Fidelity Bank", code: "070" },
@@ -42,10 +47,12 @@ const FALLBACK_BANKS: Bank[] = [
 
 const STEPS = [
   { key: "business", label: "Business", icon: Building2 },
-  { key: "settlement", label: "Settlement account", icon: Landmark },
-  { key: "catalogue", label: "Catalogue and delivery", icon: PackageOpen },
-  { key: "whatsapp", label: "WhatsApp store code", icon: MessageSquareText },
+  { key: "identity", label: "Identity", icon: ShieldCheck },
+  { key: "bank", label: "Bank", icon: Landmark },
+  { key: "products", label: "Products", icon: PackageOpen },
+  { key: "store", label: "Store code", icon: MessageSquareText },
 ] as const;
+type StepKey = (typeof STEPS)[number]["key"];
 
 export default async function OnboardingPage() {
   const session = await getSession();
@@ -65,21 +72,29 @@ export default async function OnboardingPage() {
       })
     : null;
 
-  let step = 0;
+  let step: StepKey = "business";
   if (merchant) {
     const hasProfile = merchant.paymentProfiles.length > 0;
     const hasCatalogue =
       merchant._count.products > 0 && merchant._count.deliveryZones > 0;
-    if (!hasProfile) step = 1;
-    else if (!hasCatalogue) step = 2;
-    else step = 3;
-    if (merchant.onboardedAt && hasProfile && hasCatalogue) {
+    if (!merchant.onboardedAt && (await needsIdentityCheck(session.userId))) step = "identity";
+    else if (!hasProfile) step = "bank";
+    else if (!hasCatalogue) step = "products";
+    else step = "store";
+    // The dashboard sends anyone without a Business back here, so only leave
+    // when there is one. Otherwise the last step is shown again and repairs it.
+    if (
+      merchant.onboardedAt &&
+      hasProfile &&
+      hasCatalogue &&
+      (await getBusinessSession())
+    ) {
       redirect("/dashboard");
     }
   }
 
   let banks = FALLBACK_BANKS;
-  if (step === 1) {
+  if (step === "bank") {
     try {
       banks = await getSettlementBanks();
     } catch {
@@ -87,7 +102,15 @@ export default async function OnboardingPage() {
     }
   }
 
+  const steps = STEPS.filter((s) => s.key !== "identity" || identityRequired());
+  const current = steps.findIndex((s) => s.key === step);
+  const owner =
+    step === "identity"
+      ? await prisma.user.findUnique({ where: { id: session.userId }, select: { name: true } })
+      : null;
+  const ownerName = splitName(owner?.name ?? "");
   const profile = merchant?.paymentProfiles[0] ?? null;
+  const usesKora = activeGateway() === "KORA";
   const waNumber = env().WHATSAPP_PUBLIC_NUMBER?.replace(/\D/g, "") ?? "";
   const waLink =
     merchant && waNumber
@@ -117,26 +140,26 @@ export default async function OnboardingPage() {
           Set up your business
         </h1>
         <p className="mt-1 text-sm text-ink-500">
-          Four steps and you are ready to take verified WhatsApp orders.
+          {steps.length} short steps to start taking orders.
         </p>
 
         {/* Step indicator */}
-        <ol className="mt-8 grid grid-cols-4 gap-2" aria-label="Onboarding progress">
-          {STEPS.map((s, i) => {
+        <ol className="mt-8 flex gap-2" aria-label="Onboarding progress">
+          {steps.map((s, i) => {
             const Icon = s.icon;
             const stateClass =
-              i < step
+              i < current
                 ? "border-brand-500 bg-brand-50 text-brand-700"
-                : i === step
+                : i === current
                   ? "border-brand-600 bg-brand-600 text-white"
                   : "border-ink-900/10 bg-surface-raised text-ink-500";
             return (
-              <li key={s.key} className="text-center">
+              <li key={s.key} className="min-w-0 flex-1 text-center">
                 <div
                   className={`mx-auto flex h-10 w-10 items-center justify-center rounded-full border-2 transition ${stateClass}`}
-                  aria-current={i === step ? "step" : undefined}
+                  aria-current={i === current ? "step" : undefined}
                 >
-                  {i < step ? (
+                  {i < current ? (
                     <Check className="h-5 w-5" aria-hidden />
                   ) : (
                     <Icon className="h-5 w-5" aria-hidden />
@@ -151,7 +174,7 @@ export default async function OnboardingPage() {
         </ol>
 
         <div className="mt-8 rounded-card border border-ink-900/5 bg-surface-raised p-6 shadow-sm sm:p-8">
-          {step === 0 ? (
+          {step === "business" ? (
             <>
               <h2 className="text-lg font-bold text-ink-900">
                 Tell us about your business
@@ -159,60 +182,68 @@ export default async function OnboardingPage() {
               <p className="mb-6 mt-1 text-sm text-ink-500">
                 This appears on receipts and your public store pages.
               </p>
-              <BusinessForm />
+              <BusinessForm email={session.email} />
             </>
           ) : null}
 
-          {step === 1 ? (
+          {step === "identity" ? (
+            <>
+              <h2 className="text-lg font-bold text-ink-900">Confirm who you are</h2>
+              <p className="mb-6 mt-1 text-sm text-ink-500">
+                We need this before we can pay you. Your BVN or NIN is only used
+                for this check, and we don&apos;t keep the full number. Your name
+                should match your BVN or NIN, so change it if it&apos;s different.
+              </p>
+              <IdentityForm {...ownerName} />
+            </>
+          ) : null}
+
+          {step === "bank" ? (
             <>
               <h2 className="text-lg font-bold text-ink-900">
-                Where should your money settle?
+                Where should we send your money?
               </h2>
               <p className="mb-6 mt-1 text-sm text-ink-500">
-                Monnify validates the account name, then creates a dedicated
-                subaccount so verified payments settle directly to you.
+                Your bank will confirm the account name.
               </p>
               <SettlementForm banks={banks} />
             </>
           ) : null}
 
-          {step === 2 && merchant ? (
+          {step === "products" && merchant ? (
             <>
               <h2 className="text-lg font-bold text-ink-900">
-                Catalogue and delivery zones
+                Products and delivery
               </h2>
               <p className="mb-6 mt-1 text-sm text-ink-500">
-                Start with a sample product and Lagos delivery zones — you can
-                edit everything in the dashboard afterwards.
+                Start with sample products and Lagos delivery areas. You can change
+                them later.
               </p>
-              {profile && profile.subaccountStatus !== "ACTIVE" ? (
+              {usesKora && profile && profile.koraStatus !== "READY" ? (
                 <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
-                  Settlement status: {profile.subaccountStatus.replace(/_/g, " ")}
-                  {profile.subaccountStatus === "ACTIVATION_REQUIRED"
-                    ? " — the Monnify Sub Account feature needs activation before merchant-routed checkout goes live."
-                    : ""}
+                  {profile.koraStatus === "PROBLEM"
+                    ? `There's a problem with your bank account: ${profile.koraProblem ?? "check your details"}. You can change it under Money, then Bank account.`
+                    : "We're setting up your bank account for payouts. You can keep going with your store."}
+                </p>
+              ) : null}
+              {!usesKora && profile && profile.subaccountStatus !== "ACTIVE" ? (
+                <p className="mb-4 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900 ring-1 ring-amber-200">
+                  We&apos;re still setting up your bank account. You can keep going.
                 </p>
               ) : null}
               <form action={starterCatalogueAction}>
-                <button
-                  type="submit"
-                  className="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
-                >
-                  Create starter catalogue and zones
-                </button>
+                <SubmitButton busy="Adding…">Add sample products</SubmitButton>
               </form>
             </>
           ) : null}
 
-          {step === 3 && merchant ? (
+          {step === "store" && merchant ? (
             <>
               <h2 className="text-lg font-bold text-ink-900">
-                Your WhatsApp store code
+                Your store code
               </h2>
               <p className="mb-6 mt-1 text-sm text-ink-500">
-                One Confirmly WhatsApp number serves every merchant. Customers
-                pick your store with this code before ordering — catalogues are
-                never mixed.
+                Customers send this on WhatsApp to order from you.
               </p>
               <div className="rounded-xl border border-ink-900/10 bg-surface p-5 text-center">
                 <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
@@ -228,11 +259,11 @@ export default async function OnboardingPage() {
                     rel="noopener noreferrer"
                     className="mt-4 inline-block rounded-lg border border-brand-600 px-4 py-2 text-sm font-semibold text-brand-700 hover:bg-brand-50"
                   >
-                    Open prefilled WhatsApp chat
+                    Try it on WhatsApp
                   </a>
                 ) : (
                   <p className="mt-3 text-xs text-ink-500">
-                    The shared WhatsApp number will appear here once configured.
+                    Your WhatsApp link will appear here soon.
                   </p>
                 )}
               </div>
@@ -240,12 +271,7 @@ export default async function OnboardingPage() {
                 Share link: {env().APP_URL}/start?store={merchant.storeCode}
               </p>
               <form action={finishOnboardingAction} className="mt-6">
-                <button
-                  type="submit"
-                  className="w-full rounded-lg bg-brand-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-700"
-                >
-                  Finish setup and open dashboard
-                </button>
+                <SubmitButton busy="Opening your dashboard…">Go to my dashboard</SubmitButton>
               </form>
             </>
           ) : null}

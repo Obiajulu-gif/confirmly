@@ -193,7 +193,7 @@ async function buildSearchScreen(
       stores: rows,
       empty_message:
         params.error ??
-        "No stores are open right now. Please check back in a little while.",
+        "No stores are open right now. Please check back soon.",
     },
   };
 }
@@ -322,7 +322,7 @@ export async function buildShopScreen(
         {
           id: CART_ROW_ID,
           title: `🛒 View cart · ${count} item${count === 1 ? "" : "s"}`,
-          description: `${formatNaira(cartSubtotalKobo(items))} — review or check out`,
+          description: `${formatNaira(cartSubtotalKobo(items))}`,
         },
         ...productRows,
       ]
@@ -486,9 +486,9 @@ async function buildDeliveryScreen(
   const hint = !distance.enabled
     ? undefined
     : distance.quote && !distance.quote.ok && distance.quote.reason === "out_of_range"
-      ? `Your shared location is ${distance.quote.km?.toFixed(1)} km away, outside this store's delivery range.`
+      ? `Your shared location is ${distance.quote.km?.toFixed(1)} km away, which is too far for this store.`
       : !distance.pin
-        ? "Tip: share your location in the chat before checking out to get delivery priced to your exact spot."
+        ? "Tip: send your location in the chat first to get an exact delivery fee."
         : undefined;
   const message =
     error ??
@@ -763,7 +763,7 @@ async function handleShop(
   if (!state.merchantId) {
     return recoveryScreen(
       "SHOP",
-      "Your order session expired. Close this and start a new order."
+      "This form has expired. Close it and start again."
     );
   }
   const merchantId = state.merchantId;
@@ -777,7 +777,7 @@ async function handleShop(
     if (productId === CART_ROW_ID) {
       const items = state.items ?? [];
       if (!items.length) {
-        return buildShopScreen(merchantId, state, "Your cart is empty — add an item first.");
+        return buildShopScreen(merchantId, state, "Your cart is empty.");
       }
       const nextState: FlowOrderState = { ...state, shopMode: "cart" };
       await updateFlowSession(session.id, { state: nextState });
@@ -937,7 +937,7 @@ async function handleDelivery(
   if (!state.merchantId || !(state.items ?? []).length) {
     return recoveryScreen(
       "DELIVERY",
-      "Your order session expired. Close this and start a new order."
+      "This form has expired. Close it and start again."
     );
   }
   const choice = str(payload, "delivery_zone");
@@ -947,7 +947,7 @@ async function handleDelivery(
       return buildDeliveryScreen(
         state.merchantId,
         session.waId,
-        "Delivery by distance isn't available for your location. Choose an area instead."
+        "Please choose an area instead."
       );
     }
     const address = str(payload, "address").trim() || distance.pin.label || "";
@@ -955,7 +955,7 @@ async function handleDelivery(
       return buildDeliveryScreen(
         state.merchantId,
         session.waId,
-        "Add your house number, street and a landmark so the rider can find you."
+        "Add your house number, street and a landmark."
       );
     }
     const subtotalKobo = cartSubtotalKobo(state.items);

@@ -195,7 +195,7 @@ export function ZoneForm() {
   if (!open) {
     return (
       <Button variant="secondary" onClick={() => setOpen(true)}>
-        Add delivery zone
+        Add delivery area
       </Button>
     );
   }
@@ -226,7 +226,7 @@ export function ZoneForm() {
       ) : null}
       {state.ok ? (
         <p className="text-sm text-emerald-700 sm:col-span-3">
-          Delivery zone added.
+          Delivery area added.
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2 sm:col-span-3">

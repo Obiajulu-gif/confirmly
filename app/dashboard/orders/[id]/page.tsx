@@ -3,13 +3,12 @@ import { notFound, redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { canAccessBranch, getBusinessSession } from "@/lib/authz/business-access";
 import { formatNaira } from "@/lib/money";
-import { maskReference } from "@/lib/receipts";
 import {
   fulfilmentActionLabel,
   fulfilmentStatusLabel,
   nextFulfilmentOptions,
 } from "@/lib/orders/fulfilment";
-import { Badge, Card, stateTone } from "@/components/ui";
+import { Badge, Card, orderDisplayState, stateLabel, stateTone } from "@/components/ui";
 import { OrderActions } from "./order-actions";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +28,11 @@ export default async function OrderDetailsPage({
     include: {
       customer: true,
       items: true,
-      payment: true,
+      payment: {
+        include: {
+          refunds: { where: { status: { not: "FAILED" } }, orderBy: { createdAt: "asc" } },
+        },
+      },
       receipt: true,
       conversation: true,
       auditEvents: { orderBy: { createdAt: "asc" } },
@@ -44,6 +47,8 @@ export default async function OrderDetailsPage({
     order.fulfilmentStatus,
     order.deliveryMethod
   ).map((to) => ({ to, label: fulfilmentActionLabel(to, order.deliveryMethod) }));
+
+  const displayState = orderDisplayState(order.state, order.payment?.state);
 
   return (
     <div className="space-y-6">
@@ -60,10 +65,7 @@ export default async function OrderDetailsPage({
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge tone={stateTone(order.payment?.state ?? "CREATED")}>
-            Payment: {order.payment?.state ?? "none"}
-          </Badge>
-          <Badge tone={stateTone(order.state)}>{order.state}</Badge>
+          <Badge tone={stateTone(displayState)}>{stateLabel(displayState)}</Badge>
           {order.fulfilmentStatus !== "AWAITING_PAYMENT" ? (
             <Badge tone={order.fulfilmentStatus === "DELIVERED" ? "success" : "info"}>
               {fulfilmentStatusLabel(order.fulfilmentStatus)}
@@ -84,8 +86,7 @@ export default async function OrderDetailsPage({
                       <span className="text-ink-500"> ({item.variantSnapshot})</span>
                     ) : null}
                     <span className="block text-xs text-ink-500">
-                      @ {formatNaira(item.unitPriceKoboSnapshot)} (locked at
-                      confirmation)
+                      {formatNaira(item.unitPriceKoboSnapshot)} each
                     </span>
                   </span>
                   <span className="shrink-0 font-medium tabular-nums">
@@ -114,7 +115,9 @@ export default async function OrderDetailsPage({
             </dl>
           </Card>
 
-          <Card title="Timeline">
+          <details className="rounded-card border border-ink-900/10 bg-white p-4 sm:p-5">
+            <summary className="cursor-pointer text-base font-semibold text-ink-900">History</summary>
+            <div className="mt-4">
             {order.auditEvents.length === 0 ? (
               <p className="text-sm text-ink-500">No events recorded.</p>
             ) : (
@@ -123,20 +126,21 @@ export default async function OrderDetailsPage({
                   <li key={event.id} className="relative">
                     <span className="absolute -left-[26px] top-1 h-3 w-3 rounded-full border-2 border-surface-raised bg-brand-500" />
                     <p className="text-sm font-medium text-ink-900">
-                      {event.event}
+                      {/* Older rows name the provider. */}
+                      {event.event.replace(/^(Monnify invoice|Kora checkout) created$/, "Payment link created")}
                     </p>
                     <p className="text-xs text-ink-500">
-                      {event.actor} ·{" "}
                       {event.createdAt.toLocaleString("en-NG", {
                         dateStyle: "medium",
-                        timeStyle: "medium",
+                        timeStyle: "short",
                       })}
                     </p>
                   </li>
                 ))}
               </ol>
             )}
-          </Card>
+            </div>
+          </details>
         </div>
 
         <div className="space-y-6">
@@ -155,19 +159,19 @@ export default async function OrderDetailsPage({
           <Card title="Customer">
             <dl className="space-y-2 text-sm">
               <div>
-                <dt className="text-xs uppercase tracking-wide text-ink-500">Name</dt>
+                <dt className="text-sm text-ink-500">Name</dt>
                 <dd className="font-medium text-ink-900">
                   {order.customer.name ?? "—"}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs uppercase tracking-wide text-ink-500">Phone</dt>
+                <dt className="text-sm text-ink-500">Phone</dt>
                 <dd className="font-medium text-ink-900">
                   {order.customer.phoneNumber}
                 </dd>
               </div>
               <div>
-                <dt className="text-xs uppercase tracking-wide text-ink-500">
+                <dt className="text-sm text-ink-500">
                   Delivery address
                 </dt>
                 <dd className="break-words font-medium text-ink-900">
@@ -181,7 +185,7 @@ export default async function OrderDetailsPage({
                       rel="noopener noreferrer"
                       className="text-sm font-medium text-brand-700 hover:underline"
                     >
-                      Open customer&apos;s pin in Google Maps
+                      Open in Google Maps
                       {order.deliveryDistanceKm != null
                         ? ` (${order.deliveryDistanceKm.toFixed(1)} km)`
                         : ""}
@@ -195,7 +199,7 @@ export default async function OrderDetailsPage({
                 href={`/dashboard/conversations/${order.conversation.id}`}
                 className="mt-3 inline-block text-sm font-semibold text-brand-700 hover:underline"
               >
-                Open conversation →
+                Open chat →
               </Link>
             ) : null}
           </Card>
@@ -203,22 +207,14 @@ export default async function OrderDetailsPage({
           <Card title="Payment">
             {order.payment ? (
               <dl className="space-y-2 text-sm">
-                <div className="flex justify-between">
-                  <dt className="text-ink-500">Provider</dt>
-                  <dd className="font-medium">{order.payment.provider}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-ink-500">Invoice ref</dt>
-                  <dd className="font-mono text-xs">{order.payment.invoiceReference}</dd>
-                </div>
-                <div className="flex justify-between">
-                  <dt className="text-ink-500">Provider ref</dt>
-                  <dd className="font-mono text-xs">
-                    {maskReference(order.payment.transactionReference)}
+                <div className="flex justify-between gap-3">
+                  <dt className="text-ink-500">Reference</dt>
+                  <dd className="break-all text-right font-mono text-xs">
+                    {order.payment.invoiceReference}
                   </dd>
                 </div>
                 <div className="flex justify-between">
-                  <dt className="text-ink-500">Expected</dt>
+                  <dt className="text-ink-500">To pay</dt>
                   <dd className="tabular-nums">
                     {formatNaira(order.payment.expectedAmountKobo)}
                   </dd>
@@ -229,28 +225,32 @@ export default async function OrderDetailsPage({
                     {formatNaira(order.payment.paidAmountKobo)}
                   </dd>
                 </div>
-                <div className="flex justify-between">
-                  <dt className="text-ink-500">Attempt</dt>
-                  <dd>{order.payment.attempt}</dd>
-                </div>
-                {order.payment.verifiedAt ? (
+                {order.payment.platformFeeKobo > 0 ? (
                   <div className="flex justify-between">
-                    <dt className="text-ink-500">Last verified</dt>
-                    <dd className="text-xs tabular-nums">
-                      {order.payment.verifiedAt.toLocaleString("en-NG")}
+                    <dt className="text-ink-500">Includes service fee</dt>
+                    <dd className="tabular-nums">
+                      {formatNaira(order.payment.platformFeeKobo)}
                     </dd>
                   </div>
                 ) : null}
+                {order.payment.refunds.map((refund) => (
+                  <div key={refund.id} className="flex justify-between">
+                    <dt className="text-ink-500">
+                      {refund.status === "COMPLETED" ? "Refunded" : "Refund in progress"}
+                    </dt>
+                    <dd className="tabular-nums">{formatNaira(refund.amountKobo)}</dd>
+                  </div>
+                ))}
               </dl>
             ) : (
-              <p className="text-sm text-ink-500">No payment created yet.</p>
+              <p className="text-sm text-ink-500">No payment yet.</p>
             )}
             {order.receipt ? (
               <Link
                 href={`/receipt/${order.receipt.token}`}
                 className="mt-3 inline-block text-sm font-semibold text-brand-700 hover:underline"
               >
-                View public receipt →
+                View receipt →
               </Link>
             ) : null}
           </Card>
@@ -265,7 +265,7 @@ export default async function OrderDetailsPage({
                         {issue.reference}
                       </span>
                       <Badge tone={issue.status === "RESOLVED" ? "success" : "danger"}>
-                        {issue.status}
+                        {stateLabel(issue.status)}
                       </Badge>
                     </div>
                     <p className="mt-0.5 font-medium text-ink-900">

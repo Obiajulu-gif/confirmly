@@ -21,7 +21,7 @@ export default async function NewBranchPage() {
         </Link>
         <h1 className="mt-2 text-2xl font-bold tracking-tight text-ink-900">Add a branch</h1>
         <p className="mt-1 text-sm text-ink-500">
-          A new branch gets its own catalogue, stock, orders and delivery zones under your business.
+          Each branch has its own products, stock, orders and delivery areas.
         </p>
       </div>
       <BranchCreateForm />

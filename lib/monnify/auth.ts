@@ -82,7 +82,7 @@ export async function authedRequest<T>(
     data = (await response.json()) as MonnifyEnvelope<T>;
   } catch {
     throw new MonnifyError(
-      `invalid JSON from Monnify: HTTP ${response.status}`,
+      `invalid reply from the payment provider: HTTP ${response.status}`,
       response.status
     );
   }

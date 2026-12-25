@@ -26,9 +26,9 @@ export function BranchSwitcher({
         name="branchId"
         defaultValue={activeBranchId ?? "all"}
         onChange={() => formRef.current?.requestSubmit()}
-        className="w-full rounded-lg border border-white/10 bg-white/[0.04] px-3 py-2 text-sm text-white/80 focus:border-brand-400 focus:outline-none"
+        className="w-full rounded-lg border border-ink-900/10 bg-white px-3 py-2 text-sm text-ink-900 focus:border-brand-500 focus:outline-none"
       >
-        <option value="all">All Branches</option>
+        <option value="all">All branches</option>
         {branches.map((b) => (
           <option key={b.id} value={b.id}>
             {b.name}

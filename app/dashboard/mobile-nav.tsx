@@ -84,11 +84,11 @@ export function MobileNav({
       </nav>
 
       <NavDrawer open={open} onClose={close} label="More pages" side="right">
-        <div className="relative border-b border-white/10 p-5 pr-14">{header}</div>
+        <div className="border-b border-ink-900/10 p-5 pr-14">{header}</div>
         <div className="py-3">
           <NavLinks role={role} variant="drawer" onNavigate={close} />
         </div>
-        <div className="mt-auto border-t border-white/10 p-4">{footer}</div>
+        <div className="mt-auto border-t border-ink-900/10 p-3">{footer}</div>
       </NavDrawer>
     </>
   );

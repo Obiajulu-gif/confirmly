@@ -74,9 +74,7 @@ export default async function VerifyReceiptPage({
               <div className="flex justify-between items-baseline border-b border-gray-100 pb-2">
                 <dt className="text-gray-500 font-medium">Payment Status</dt>
                 <dd className="inline-flex items-center rounded-full bg-emerald-100 px-2.5 py-0.5 text-xs font-bold text-emerald-800">
-                  {receipt.order.payment?.settlement?.state === "SETTLED"
-                    ? "Settled"
-                    : "Verified / Paid"}
+                  Verified / Paid
                 </dd>
               </div>
 

@@ -75,17 +75,17 @@ export function fulfilmentMessage(
   const ref = ctx.reference;
   switch (status) {
     case "PREPARING":
-      return `👨‍🍳 ${ctx.storeName} is preparing your order *${ref}*. We'll let you know the moment it's ready.`;
+      return `👨‍🍳 ${ctx.storeName} is preparing your order *${ref}*. We'll tell you when it's ready.`;
     case "READY":
       return ctx.pickup
-        ? `✅ Your order *${ref}* is ready for pickup at ${ctx.storeName}. Come by whenever you're ready.`
-        : `✅ Your order *${ref}* is ready and will be dispatched shortly.`;
+        ? `✅ Your order *${ref}* is ready for pickup at ${ctx.storeName}.`
+        : `✅ Your order *${ref}* is ready and will be sent out soon.`;
     case "OUT_FOR_DELIVERY":
-      return `🛵 Your order *${ref}* is on the way! It's out for delivery now.`;
+      return `🛵 Your order *${ref}* is on the way.`;
     case "DELIVERED":
       return ctx.pickup
-        ? `📦 Order *${ref}* collected. Thanks for ordering from ${ctx.storeName}! Reply "order" to shop again.`
-        : `📦 Your order *${ref}* has been delivered. Thanks for ordering from ${ctx.storeName}! Reply "order" to shop again.`;
+        ? `📦 Order *${ref}* collected. Thank you for ordering from ${ctx.storeName}!`
+        : `📦 Your order *${ref}* has been delivered. Thank you for ordering from ${ctx.storeName}!`;
     default:
       return `Your order *${ref}* status is now ${fulfilmentStatusLabel(status)}.`;
   }

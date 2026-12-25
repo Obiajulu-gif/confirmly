@@ -13,14 +13,16 @@ import { prisma } from "@/lib/db";
 import { env, isDemoMode } from "@/lib/env";
 import { formatNaira } from "@/lib/money";
 import {
+  CheckoutBlockedError,
   createPaymentForOrder,
   verifyAndApplyPayment,
   sendPaidNotification,
 } from "@/lib/payments/service";
+import { activeGateway } from "@/lib/payments/gateway";
 import { customerPaysFee, gatewayName, isGateway } from "@/lib/payments/types";
 import { logger } from "@/lib/logger";
 import { ConfirmlyLogo } from "@/components/logo";
-import { Badge } from "@/components/ui";
+import { Badge, stateLabel } from "@/components/ui";
 import { refreshPaymentStatusAction } from "../actions";
 
 const ORDER_INCLUDE = {
@@ -64,6 +66,7 @@ export default async function PayPage({
       (isGateway(order.payment.provider) &&
         !order.payment.checkoutUrl &&
         order.payment.state !== "PAID"));
+  let blockedReason: string | null = null;
   if (needsCheckout) {
     try {
       await createPaymentForOrder(order.id);
@@ -73,6 +76,7 @@ export default async function PayPage({
           include: ORDER_INCLUDE,
         })) ?? order;
     } catch (err) {
+      if (err instanceof CheckoutBlockedError) blockedReason = err.message;
       logger.warn("pay page lazy payment creation failed", {
         reference: orderReference,
         reason: err instanceof Error ? err.message : "unknown",
@@ -99,6 +103,21 @@ export default async function PayPage({
             where: { reference: orderReference },
             include: ORDER_INCLUDE,
           })) ?? order;
+      } else if (
+        order.payment.provider === "KORA" &&
+        result.paymentState === "EXPIRED"
+      ) {
+        // Kora itself says this checkout expired unpaid, so replacing it can't
+        // orphan a payment. Without this the Pay button is a dead link.
+        try {
+          await createPaymentForOrder(order.id);
+        } finally {
+          order =
+            (await prisma.order.findUnique({
+              where: { reference: orderReference },
+              include: ORDER_INCLUDE,
+            })) ?? order;
+        }
       }
     } catch (err) {
       logger.info("pay page early verification check pending", {
@@ -130,8 +149,12 @@ export default async function PayPage({
   }
 
   const paid = order.state === "PAID" || order.state === "COMPLETED";
+  const linkExpired =
+    order.payment?.provider === "KORA" && order.payment.state === "EXPIRED";
   const payment = order.payment;
-  const gateway = gatewayName(payment?.provider);
+  const serviceFeeKobo = payment?.platformFeeKobo ?? 0;
+  const payableKobo = order.totalKobo + serviceFeeKobo;
+  const gateway = gatewayName(payment?.provider ?? activeGateway());
   const va = payment?.virtualAccount as {
     accountNumber?: string;
     accountName?: string;
@@ -174,7 +197,7 @@ export default async function PayPage({
           <Badge
             tone={paid ? "success" : payment?.state === "FAILED" ? "danger" : "warning"}
           >
-            {paid ? "PAID" : (payment?.state ?? order.state)}
+            {stateLabel(paid ? "PAID" : (payment?.state ?? order.state))}
           </Badge>
         </div>
 
@@ -202,12 +225,20 @@ export default async function PayPage({
               {formatNaira(order.deliveryFeeKobo)}
             </span>
           </li>
+          {serviceFeeKobo > 0 ? (
+            <li className="flex justify-between gap-3 text-sm">
+              <span className="text-ink-700">Service fee</span>
+              <span className="font-medium tabular-nums">
+                {formatNaira(serviceFeeKobo)}
+              </span>
+            </li>
+          ) : null}
         </ul>
 
         <div className="mt-4 flex justify-between border-t border-ink-900/5 pt-4">
           <span className="font-semibold text-ink-900">Total</span>
           <span className="text-lg font-bold tabular-nums text-ink-900">
-            {formatNaira(order.totalKobo)}
+            {formatNaira(payableKobo)}
           </span>
         </div>
 
@@ -218,7 +249,7 @@ export default async function PayPage({
               Payment confirmed
             </p>
             <p className="mt-1">
-              This payment was verified directly with {gateway}.
+              Your payment was confirmed by {gateway}.
             </p>
             {order.receipt ? (
               <div className="mt-3 flex flex-col sm:flex-row gap-2">
@@ -226,28 +257,33 @@ export default async function PayPage({
                   href={`/receipt/${order.receipt.token}`}
                   className="flex-1 rounded-lg bg-brand-600 px-4 py-2 text-center font-semibold text-white hover:bg-brand-700 transition-colors"
                 >
-                  View digital receipt
+                  View receipt
                 </Link>
                 <Link
                   href={`/receipts/${order.receipt.id}`}
                   className="flex-1 rounded-lg border border-brand-300 bg-white px-4 py-2 text-center font-semibold text-brand-700 hover:bg-brand-50 transition-colors"
                 >
-                  PNG receipt
+                  Receipt picture
                 </Link>
               </div>
             ) : null}
           </div>
         ) : payment && isGateway(payment.provider) ? (
           <div className="mt-6 space-y-4">
-            {payment.checkoutUrl ? (
+            {payment.checkoutUrl && !linkExpired ? (
               <a
                 href={payment.checkoutUrl}
                 className="block rounded-xl bg-brand-600 px-4 py-3 text-center font-semibold text-white hover:bg-brand-700"
               >
-                Pay {formatNaira(order.totalKobo)} securely with {gateway}
+                Pay {formatNaira(payableKobo)}{payment.provider === "KORA" ? " with Kora" : ""}
               </a>
             ) : null}
-            {payment.checkoutUrl && customerPaysFee(payment.provider) ? (
+            {linkExpired ? (
+              <p className="rounded-xl bg-amber-50 p-4 text-sm text-amber-800 ring-1 ring-amber-200">
+                This payment link has expired. Refresh this page to get a new one.
+              </p>
+            ) : null}
+            {payment.checkoutUrl && !linkExpired && customerPaysFee(payment.provider) ? (
               <p className="text-center text-xs text-ink-500">
                 A small payment processing fee is added at checkout.
               </p>
@@ -278,8 +314,7 @@ export default async function PayPage({
                   ) : null}
                 </dl>
                 <p className="mt-2 text-xs text-ink-500">
-                  Generated by {gateway} for this order only — it is not the
-                  merchant&apos;s bank account.
+                  For this order only. Don&apos;t save it or use it again.
                 </p>
               </div>
             ) : null}
@@ -306,23 +341,23 @@ export default async function PayPage({
                 className="flex w-full items-center justify-center gap-2 rounded-xl border border-ink-900/10 px-4 py-2.5 text-sm font-semibold text-ink-700 transition hover:border-brand-400 hover:text-brand-700"
               >
                 <RefreshCw className="h-4 w-4" aria-hidden />
-                I have paid — check status
+                I&apos;ve paid
               </button>
             </form>
 
             <p className="flex items-start gap-2 text-center text-xs leading-relaxed text-ink-500">
               <Lock className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
-              After you pay, {gateway} notifies us and we verify the transaction
-              on our servers. This page can&apos;t mark an order as paid — only
-              a verified {gateway} response can. Your receipt arrives on WhatsApp
-              automatically.
+              We&apos;ll send your receipt on WhatsApp once {gateway} confirms your
+              payment.
             </p>
           </div>
         ) : (
           <p className="mt-6 rounded-xl bg-amber-50 p-4 text-sm text-amber-800 ring-1 ring-amber-200">
             {payment?.provider === "DEMO"
-              ? "Demo order — no real payment link exists."
-              : "No active payment link. Ask the merchant for a fresh invoice on WhatsApp."}
+              ? "This is a demo order, so there is no real payment."
+              : blockedReason
+                ? blockedReason
+                : "No payment link yet. Ask the store on WhatsApp for a new one."}
           </p>
         )}
       </div>
@@ -335,7 +370,7 @@ export default async function PayPage({
               className="flex items-center gap-1.5 font-semibold text-brand-700 hover:underline"
             >
               <ArrowLeft className="h-3.5 w-3.5" aria-hidden />
-              Back to WhatsApp chat
+              Back to WhatsApp
             </a>
           ) : null}
           <span>Payments verified by {gateway}</span>

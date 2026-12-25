@@ -113,7 +113,7 @@ export async function validateSettlementAccount(
 export interface SaveSettlementResult {
   profileId: string;
   accountName: string | null;
-  subaccountStatus: "ACTIVE" | "ACTIVATION_REQUIRED" | "FAILED";
+  subaccountStatus: "ACTIVE" | "ACTIVATION_REQUIRED" | "FAILED" | "NOT_CREATED";
   active: boolean;
   message?: string;
 }
@@ -140,30 +140,23 @@ export async function saveSettlementAccount(input: {
     where: { id: input.merchantId },
   });
 
+  if (activeGateway() === "KORA") {
+    return saveKoraSettlementAccount(merchant.id, digits, input);
+  }
+
   // Preserve history: retire any previous profile.
   await prisma.merchantPaymentProfile.updateMany({
     where: { merchantId: merchant.id, active: true },
     data: { active: false, subaccountStatus: "REPLACED" },
   });
 
-  // Monnify: a per-merchant subaccount routes settlement to the merchant.
-  // Kora: no subaccount — payments settle to the Confirmly balance and are
-  // paid out to this (name-resolved) account on withdrawal, so the profile is
-  // ready as soon as the account name has been resolved.
-  const sub: SubaccountResult =
-    activeGateway() === "KORA"
-      ? input.resolvedAccountName
-        ? { status: "ACTIVE", subAccountCode: "" }
-        : {
-            status: "FAILED",
-            message: "The account name must be resolved before it can receive payouts.",
-          }
-      : await ensureSubaccount({
-          bankCode: input.bankCode,
-          accountNumber: digits,
-          email: merchant.supportEmail ?? merchant.email,
-          splitPercentage: 100,
-        });
+  // A per-merchant subaccount routes settlement to the merchant.
+  const sub: SubaccountResult = await ensureSubaccount({
+    bankCode: input.bankCode,
+    accountNumber: digits,
+    email: merchant.supportEmail ?? merchant.email,
+    splitPercentage: 100,
+  });
 
   const profile = await prisma.merchantPaymentProfile.create({
     data: {
@@ -204,6 +197,71 @@ export async function saveSettlementAccount(input: {
     subaccountStatus: sub.status,
     active: profile.active,
     message: sub.status === "ACTIVE" ? undefined : sub.message,
+  };
+}
+
+/**
+ * Kora: the account waits for a platform admin to add it in Kora's dashboard
+ * (lib/merchants/kora-accounts.ts). The account in use stays active until then,
+ * so changing banks never interrupts a shop.
+ */
+async function saveKoraSettlementAccount(
+  merchantId: string,
+  accountNumber: string,
+  input: { bankCode: string; bankName: string; actorEmail: string }
+): Promise<SaveSettlementResult> {
+  // The admin relies on this name to approve the account, so ask the bank
+  // again here: the name in the submitted form could have been edited.
+  const check = await validateSettlementAccount(accountNumber, input.bankCode);
+  if (check.status === "INVALID_ACCOUNT") {
+    throw new MerchantServiceError(check.message ?? "Account could not be resolved.");
+  }
+  const accountName =
+    check.status === "VALIDATED" ? (check.accountName ?? null) : null;
+
+  const profile = await prisma.$transaction(async (tx) => {
+    // Retire earlier accounts that never went live; keep the one in use.
+    await tx.merchantPaymentProfile.updateMany({
+      where: { merchantId, active: false, subaccountStatus: { not: "REPLACED" } },
+      data: { subaccountStatus: "REPLACED" },
+    });
+    return tx.merchantPaymentProfile.create({
+      data: {
+        merchantId,
+        bankCode: input.bankCode,
+        bankName: input.bankName.slice(0, 100),
+        accountNumberEnc: encryptString(accountNumber),
+        accountNumberMasked: maskAccountNumber(accountNumber),
+        accountName,
+        validationStatus: accountName ? "VALIDATED" : "PENDING_VALIDATION",
+        lastValidatedAt: accountName ? new Date() : null,
+        subaccountStatus: "NOT_CREATED",
+        splitPercentage: 100,
+        koraStatus: "WAITING",
+        active: false,
+      },
+    });
+  }, { maxWait: 10_000, timeout: 30_000 });
+
+  await recordAudit({
+    merchantId,
+    event: "Settlement account saved",
+    actor: "MERCHANT",
+    metadata: {
+      by: input.actorEmail,
+      bank: input.bankName,
+      masked: profile.accountNumberMasked,
+      koraStatus: "WAITING",
+    },
+  });
+
+  return {
+    profileId: profile.id,
+    accountName: profile.accountName,
+    subaccountStatus: "NOT_CREATED",
+    active: false,
+    message:
+      "We're setting this account up. Any account you already use keeps working until it's ready.",
   };
 }
 

@@ -5,7 +5,7 @@ import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { calculateOrderTotal } from "@/lib/money";
 import { generateOrderReference } from "@/lib/references";
-import { createPaymentForOrder } from "@/lib/payments/service";
+import { CheckoutBlockedError, createPaymentForOrder } from "@/lib/payments/service";
 import { buildPaymentLinkText } from "@/lib/orders/summary";
 import { activeGateway } from "@/lib/payments/gateway";
 import { sendToCustomer } from "@/lib/orders/outbound";
@@ -139,9 +139,12 @@ export async function finalizeFlowOrder(
   let checkoutUrl = fallbackUrl;
   let virtualAccount: FlowOrderResult["virtualAccount"] = null;
   let provider: string = activeGateway();
+  let serviceFeeKobo = 0;
+  let blockedReason: string | null = null;
   try {
     const result = await createPaymentForOrder(order.id);
     provider = result.payment.provider;
+    serviceFeeKobo = result.payment.platformFeeKobo;
     checkoutUrl = result.checkoutUrl ?? fallbackUrl;
     virtualAccount = (result.virtualAccount as FlowOrderResult["virtualAccount"]) ?? null;
     await recordAudit({
@@ -157,16 +160,26 @@ export async function finalizeFlowOrder(
         .catch(() => {});
     }
   } catch (err) {
+    if (err instanceof CheckoutBlockedError) blockedReason = err.message;
     logger.warn("flow payment creation failed; using /pay fallback", {
       orderId: order.id,
       reason: err instanceof Error ? err.message : "unknown",
     });
   }
 
-  // Durable chat backup of the payment link.
-  let text = buildPaymentLinkText(order.totalKobo, order.reference, checkoutUrl, provider);
+  // Durable chat backup of the payment link. When the shop can't take payments,
+  // say so instead of asking the customer to pay.
+  let text = blockedReason
+    ? `Order *${order.reference}*: ${blockedReason}`
+    : buildPaymentLinkText(
+        order.totalKobo,
+        order.reference,
+        checkoutUrl,
+        provider,
+        serviceFeeKobo
+      );
   if (virtualAccount?.accountNumber && virtualAccount.bankName) {
-    text += `\n\nOr transfer directly to:\n${virtualAccount.bankName}\n${virtualAccount.accountNumber}\n${virtualAccount.accountName ?? ""}`.trimEnd();
+    text += `\n\nOr transfer to:\n${virtualAccount.bankName}\n${virtualAccount.accountNumber}\n${virtualAccount.accountName ?? ""}`.trimEnd();
   }
   await sendToCustomer({
     merchantId,

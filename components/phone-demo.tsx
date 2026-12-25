@@ -116,11 +116,10 @@ export function PhoneDemo() {
 
             <Bubble side="in" delay={3.9}>
               <span className="flex items-center gap-1 font-semibold">
-                <Lock className="h-3 w-3" aria-hidden /> Pay securely with
-                Monnify:
+                <Lock className="h-3 w-3" aria-hidden /> Pay securely here:
               </span>
               <span className="font-mono text-[10px] text-brand-700 underline">
-                monnify.com/checkout/CFY-8K2M…
+                confirmly.app/pay/CFY-8K2M…
               </span>
             </Bubble>
 
@@ -143,7 +142,7 @@ export function PhoneDemo() {
             <Bubble side="in" delay={6.0} tone="success">
               <b>Payment verified</b>
               <br />
-              ₦26,500 confirmed by Monnify — never by screenshot.
+              ₦26,500 confirmed, no screenshot needed.
               <br />
               <span className="underline decoration-white/50">
                 Your receipt: confirmly.app/receipt/…

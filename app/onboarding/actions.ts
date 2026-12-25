@@ -18,6 +18,7 @@ import {
   seedStarterCatalogue,
   validateSettlementAccount,
 } from "@/lib/merchants/service";
+import { needsIdentityCheck, verifyOwnerIdentity } from "@/lib/merchants/identity";
 import { createBusinessForOwner } from "@/lib/business/service";
 
 export interface WizardState {
@@ -86,7 +87,47 @@ export async function createBusinessAction(
   redirect("/onboarding");
 }
 
-// --- Step 2: settlement account ----------------------------------------------
+// --- Step 2: owner identity --------------------------------------------------
+
+const identitySchema = z.object({
+  idType: z.enum(["BVN", "NIN"]),
+  idNumber: z
+    .string()
+    .transform((v) => v.replace(/\D/g, ""))
+    .pipe(z.string().regex(/^\d{11}$/, "BVN and NIN are 11 digits")),
+  firstName: z.string().trim().min(2, "Enter your first name").max(60),
+  lastName: z.string().trim().min(2, "Enter your last name").max(60),
+  dateOfBirth: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Enter your date of birth")
+    .refine((v) => new Date(v).getTime() < Date.now(), "Check your date of birth"),
+  consent: z.literal("on", { errorMap: () => ({ message: "Tick the box to agree to the check" }) }),
+});
+
+export async function verifyIdentityAction(
+  _prev: WizardState,
+  formData: FormData
+): Promise<WizardState> {
+  const session = await getMerchantSession();
+  if (!session) redirect("/login?next=/onboarding");
+
+  const parsed = identitySchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { ...EMPTY, error: parsed.error.issues[0]?.message ?? "Check the form" };
+  }
+  const error = await verifyOwnerIdentity({
+    userId: session.userId,
+    type: parsed.data.idType,
+    number: parsed.data.idNumber,
+    firstName: parsed.data.firstName,
+    lastName: parsed.data.lastName,
+    dateOfBirth: parsed.data.dateOfBirth,
+  });
+  if (error) return { ...EMPTY, error };
+  redirect("/onboarding");
+}
+
+// --- Step 3: bank account ----------------------------------------------------
 
 const accountSchema = z.object({
   bank: z.string().regex(/^\d{3,6}\|.+$/, "Choose your bank"),
@@ -129,7 +170,7 @@ export async function validateAccountAction(
     resolvedAccountName: null,
     notice:
       result.message ??
-      "Monnify account validation is unavailable right now. You can save the account — it will be validated before settlement routing activates.",
+      "We can't check this account right now. You can save it, and we'll check it before paying you.",
   };
 }
 
@@ -145,8 +186,9 @@ export async function confirmAccountAction(
     accountNumber: formData.get("accountNumber"),
   });
   if (!parsed.success) {
-    return { ...EMPTY, error: "The account details were lost — enter them again." };
+    return { ...EMPTY, error: "The account details were lost. Enter them again." };
   }
+  if (await needsIdentityCheck(session.userId)) redirect("/onboarding");
   const [bankCode, ...nameParts] = parsed.data.bank.split("|");
   const resolvedAccountName =
     typeof formData.get("resolvedAccountName") === "string" &&
@@ -169,13 +211,13 @@ export async function confirmAccountAction(
       error:
         err instanceof MerchantServiceError
           ? err.message
-          : "Could not save the settlement account. Please try again.",
+          : "Could not save the bank account. Please try again.",
     };
   }
   redirect("/onboarding");
 }
 
-// --- Step 3: starter catalogue --------------------------------------------------
+// --- Step 4: starter catalogue --------------------------------------------------
 
 export async function starterCatalogueAction(): Promise<void> {
   const session = await getMerchantSession();
@@ -184,15 +226,12 @@ export async function starterCatalogueAction(): Promise<void> {
   redirect("/onboarding");
 }
 
-// --- Step 4: finish --------------------------------------------------------------
+// --- Step 5: finish --------------------------------------------------------------
 
 export async function finishOnboardingAction(): Promise<void> {
   const session = await getMerchantSession();
   if (!session) redirect("/login?next=/onboarding");
-  await prisma.merchant.update({
-    where: { id: session.merchantId },
-    data: { onboardedAt: new Date() },
-  });
+  if (await needsIdentityCheck(session.userId)) redirect("/onboarding");
   // Wrap this owner's branches in a Business and make them its Merchant
   // (idempotent — reuses an existing Business if one already exists).
   const [owned, branch] = await Promise.all([
@@ -210,6 +249,12 @@ export async function finishOnboardingAction(): Promise<void> {
     email: session.email,
     name: branch?.name ?? "My Business",
     branchIds: owned.map((o) => o.merchantId),
+  });
+  // Last on purpose: the dashboard needs the Business, so a shop must never be
+  // marked finished without one.
+  await prisma.merchant.update({
+    where: { id: session.merchantId },
+    data: { onboardedAt: new Date() },
   });
   redirect("/dashboard");
 }

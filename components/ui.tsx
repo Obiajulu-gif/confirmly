@@ -58,6 +58,35 @@ export function stateTone(
   return "neutral";
 }
 
+const STATE_LABELS: Record<string, string> = {
+  PAYMENT_PENDING: "Waiting for payment",
+  PENDING: "Waiting for payment",
+  CONFIRMED: "Waiting for payment",
+  AWAITING_CONFIRMATION: "Confirming order",
+  NEEDS_CLARIFICATION: "Needs details",
+  COLLECTING_ORDER: "Ordering",
+  HUMAN_REQUIRED: "Needs you",
+  HUMAN_ACTIVE: "With you",
+  PARTIALLY_PAID: "Part paid",
+  FULFILLING: "Preparing",
+};
+
+/** Plain words for a stored state such as PAYMENT_PENDING. */
+export function stateLabel(state: string): string {
+  const words = state.replace(/_/g, " ").toLowerCase();
+  return STATE_LABELS[state] ?? words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+/** The one state worth showing for an order: a payment problem, else the order itself. */
+export function orderDisplayState(orderState: string, paymentState?: string | null): string {
+  const problem = ["FAILED", "EXPIRED", "PARTIALLY_PAID", "OVERPAID", "REVERSED"];
+  return paymentState &&
+    problem.includes(paymentState) &&
+    !["CANCELLED", "COMPLETED"].includes(orderState)
+    ? paymentState
+    : orderState;
+}
+
 export function Card({
   title,
   action,
@@ -71,12 +100,12 @@ export function Card({
 }) {
   return (
     <section
-      className={`min-w-0 rounded-card border border-ink-900/5 bg-surface-raised p-4 shadow-sm sm:p-5 ${className}`}
+      className={`min-w-0 rounded-card border border-ink-900/10 bg-white p-4 sm:p-5 ${className}`}
     >
       {(title || action) && (
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           {title ? (
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-ink-500">
+            <h2 className="text-base font-semibold text-ink-900">
               {title}
             </h2>
           ) : (
@@ -181,8 +210,8 @@ export function StatCard({
   sub?: string;
 }) {
   return (
-    <div className="min-w-0 rounded-card border border-ink-900/5 bg-surface-raised p-4 shadow-sm sm:p-5">
-      <p className="text-xs font-semibold uppercase tracking-wide text-ink-500">
+    <div className="min-w-0 rounded-card border border-ink-900/10 bg-white p-4 sm:p-5">
+      <p className="text-sm text-ink-500">
         {label}
       </p>
       <p className="mt-2 break-words text-xl font-bold tabular-nums text-ink-900 sm:text-2xl">

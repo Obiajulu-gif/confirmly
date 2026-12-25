@@ -36,14 +36,10 @@ export function buildReceiptWhatsAppMessage(input: {
   const formattedAmount = formatCurrency(input.amountKobo, input.currency || "NGN");
 
   return [
-    `Hi ${firstName} 👋`,
+    `Hi ${firstName}, here's your receipt from ${input.storeName}.`,
     "",
-    `Your payment receipt from ${input.storeName} is ready.`,
-    "",
-    `Order Reference: ${input.reference}`,
+    `Order: ${input.reference}`,
     `Amount: ${formattedAmount}`,
-    "",
-    "Your official Confirmly digital receipt is attached below.",
   ].join("\n");
 }
 
@@ -146,13 +142,13 @@ export async function sendReceiptViaWhatsApp(
             orderId: order.id,
             error: imageErr instanceof Error ? imageErr.message : "unknown",
           });
-          const textWithLink = `${messageText}\n\nView official receipt: ${receiptUrl(receipt.token)}`;
+          const textWithLink = `${messageText}\n\nView receipt: ${receiptUrl(receipt.token)}`;
           const fallbackResult = await sendText(to, textWithLink);
           providerMessageId = fallbackResult.providerMessageId;
         }
       } else {
         // Fallback for non-public HTTPS (e.g. dev/staging): send message text with receipt link
-        const textWithLink = `${messageText}\n\nView official receipt: ${receiptUrl(receipt.token)}`;
+        const textWithLink = `${messageText}\n\nView receipt: ${receiptUrl(receipt.token)}`;
         const sendResult = await sendText(to, textWithLink);
         providerMessageId = sendResult.providerMessageId;
       }

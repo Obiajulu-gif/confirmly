@@ -1,7 +1,8 @@
 import { redirect } from "next/navigation";
 import { requireMerchantRole, BusinessAccessError } from "@/lib/authz/business-access";
 import { prisma } from "@/lib/db";
-import { Badge, Card, EmptyState } from "@/components/ui";
+import { TEAM_TABS, SectionTabs } from "@/components/section-tabs";
+import { Badge, Card, EmptyState, stateLabel } from "@/components/ui";
 import { InviteForm } from "./invite-form";
 import {
   reactivateAgentAction,
@@ -11,7 +12,7 @@ import {
 } from "./actions";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Agents" };
+export const metadata = { title: "Staff" };
 
 export default async function AgentsPage({
   searchParams,
@@ -52,32 +53,30 @@ export default async function AgentsPage({
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink-900">Branch Agents</h1>
-        <p className="mt-1 text-sm text-ink-500">
-          Invite a person to manage one branch. Agents can&apos;t view other branches, wallet, or
-          settings.
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold tracking-tight text-ink-900">Team</h1>
+      <SectionTabs label="Team" tabs={TEAM_TABS} />
 
       <div id="invite" className="scroll-mt-24">
-        <Card title="Invite a Branch Agent">
+        <Card title="Invite staff">
+          <p className="mb-4 text-sm text-ink-500">
+            Staff only see the branch you choose. They can&apos;t see your money or settings.
+          </p>
           <InviteForm branches={branches} defaultBranchId={defaultBranchId} />
         </Card>
       </div>
 
-      <Card title="Agents">
+      <Card title="Staff">
         {agents.length === 0 ? (
-          <EmptyState title="No agents yet" />
+          <EmptyState title="No staff yet" />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
-                  <th className="py-2 pr-4 font-semibold">Agent</th>
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
+                  <th className="py-2 pr-4 font-semibold">Name</th>
                   <th className="py-2 pr-4 font-semibold">Branch</th>
                   <th className="py-2 pr-4 font-semibold">Status</th>
-                  <th className="py-2 font-semibold">Actions</th>
+                  <th className="py-2 font-semibold"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-900/5">
@@ -92,7 +91,7 @@ export default async function AgentsPage({
                     </td>
                     <td className="py-3 pr-4">
                       <Badge tone={a.status === "ACTIVE" ? "success" : "warning"}>
-                        {a.status}
+                        {stateLabel(a.status)}
                       </Badge>
                     </td>
                     <td className="py-3">
@@ -129,7 +128,7 @@ export default async function AgentsPage({
       </Card>
 
       {invites.length > 0 ? (
-        <Card title="Pending invitations">
+        <Card title="Invited">
           <ul className="divide-y divide-ink-900/5 text-sm">
             {invites.map((inv) => (
               <li key={inv.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 py-2">
@@ -144,7 +143,7 @@ export default async function AgentsPage({
                   <form action={revokeInviteAction}>
                     <input type="hidden" name="invitationId" value={inv.id} />
                     <button className="rounded-lg border border-ink-900/15 px-2.5 py-1 text-xs font-semibold text-ink-700 hover:bg-ink-900/5">
-                      Revoke
+                      Cancel
                     </button>
                   </form>
                 </span>

@@ -112,9 +112,7 @@ export async function buildReceiptDataFromOrder(
     include: {
       merchant: true,
       customer: true,
-      payment: {
-        include: { settlement: true },
-      },
+      payment: true,
       items: true,
       receipt: true,
     },
@@ -133,12 +131,6 @@ export async function buildReceiptDataFromOrder(
   }));
 
   const paymentMethod = order.payment?.method?.replace(/_/g, " ").toUpperCase() || "CARD";
-  const settlementStatus =
-    order.payment?.settlement?.state === "SETTLED"
-      ? "SETTLED"
-      : order.payment?.settlement?.state === "FAILED"
-        ? "FAILED"
-        : "PENDING";
 
   const rawProviderRef =
     order.payment?.transactionReference ?? order.payment?.paymentReference ?? order.payment?.invoiceReference;
@@ -166,7 +158,6 @@ export async function buildReceiptDataFromOrder(
       paidAt: order.paidAt || order.createdAt,
       method: paymentMethod,
       providerReference: maskProviderReference(rawProviderRef),
-      settlementStatus,
     },
     items,
     totals: {

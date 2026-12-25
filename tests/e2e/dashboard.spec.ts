@@ -91,10 +91,7 @@ test("wrong credentials are rejected", async ({ page }) => {
 
 test("merchant can log in and navigate the dashboard", async ({ page }) => {
   await login(page);
-  await expect(page.getByRole("heading", { name: "Overview" })).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Integration health" })
-  ).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home" })).toBeVisible();
 
   await page.getByRole("link", { name: "Orders" }).first().click();
   await expect(page.getByRole("heading", { name: "Orders" })).toBeVisible();
@@ -102,17 +99,16 @@ test("merchant can log in and navigate the dashboard", async ({ page }) => {
   await page.getByRole("link", { name: "Products" }).first().click();
   await expect(page.getByRole("heading", { name: "Products" })).toBeVisible();
   await expect(page.getByText("Classic Polo Shirt").first()).toBeVisible();
-  await expect(page.getByText("Delivery zones")).toBeVisible();
+  await page.getByRole("link", { name: "Delivery" }).first().click();
+  await expect(page.getByRole("heading", { name: "Delivery areas" })).toBeVisible();
 
-  await page.getByRole("link", { name: "Conversations" }).first().click();
+  await page.getByRole("link", { name: "Chats" }).first().click();
   await expect(
-    page.getByRole("heading", { name: "Conversations" })
+    page.getByRole("heading", { name: "Chats" })
   ).toBeVisible();
 
   await page.getByRole("link", { name: "Settings" }).first().click();
   await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
-  await expect(page.getByText("/api/webhooks/whatsapp")).toBeVisible();
-  await expect(page.getByText("/api/webhooks/monnify")).toBeVisible();
 });
 
 test("the store directory deep-links every store into WhatsApp", async ({

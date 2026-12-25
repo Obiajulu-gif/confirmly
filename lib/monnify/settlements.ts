@@ -63,7 +63,7 @@ export async function reconcileSettlements(limit = 20): Promise<{
   capability: SettlementProbe["status"];
 }> {
   const pending = await prisma.settlement.findMany({
-    where: { state: "PENDING" },
+    where: { state: "PENDING", payment: { provider: "MONNIFY" } },
     include: { payment: true },
     take: limit,
     orderBy: { createdAt: "asc" },

@@ -1,4 +1,3 @@
-import { gatewayName } from "@/lib/payments/types";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import QRCode from "qrcode";
@@ -107,18 +106,6 @@ export default async function ReceiptPage({
                 )}
               </p>
             </div>
-            <div>
-              <p className="text-xs uppercase tracking-wide text-ink-500">
-                Settlement
-              </p>
-              <p className="font-semibold text-ink-900">
-                {order.payment?.settlement?.state === "SETTLED"
-                  ? "Settled"
-                  : order.payment?.settlement
-                    ? "Pending"
-                    : "—"}
-              </p>
-            </div>
           </div>
 
           <ul className="space-y-2 border-t border-ink-900/5 pt-4">
@@ -196,8 +183,7 @@ export default async function ReceiptPage({
           <ConfirmlyLogo tone="light" className="h-6 opacity-70 hover:opacity-100 transition-opacity" />
         </Link>
         <p className="text-center text-xs text-ink-500">
-          Issued {new Date(receipt.issuedAt).toLocaleString("en-NG")} · Payments
-          verified by {gatewayName(order.payment?.provider)}
+          Issued {new Date(receipt.issuedAt).toLocaleString("en-NG")}
         </p>
       </div>
     </div>

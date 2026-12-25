@@ -159,10 +159,7 @@ export default async function AdminOverviewPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink-900">Platform overview</h1>
-        <p className="mt-1 text-sm text-ink-500">
-          Users, WhatsApp chats and stores across Confirmly.
-        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-ink-900">Home</h1>
       </div>
 
       {/* Headline numbers */}
@@ -183,7 +180,7 @@ export default async function AdminOverviewPage() {
           sub={`+${orders30d.toLocaleString()} in last 30 days`}
         />
         <StatCard
-          label="Revenue"
+          label="Sales"
           value={formatNaira(gmv._sum.totalKobo ?? 0)}
           sub={`${customersOrdered.length.toLocaleString()} customers ordered`}
         />
@@ -211,13 +208,13 @@ export default async function AdminOverviewPage() {
             >
               {needsHuman.toLocaleString()}
             </p>
-            <p className="text-xs text-ink-500">Waiting for a human</p>
+            <p className="text-xs text-ink-500">Needs a person</p>
           </div>
           <div>
             <p className="text-2xl font-bold tabular-nums text-ink-900">
               {humanMode.toLocaleString()}
             </p>
-            <p className="text-xs text-ink-500">Handled by an agent</p>
+            <p className="text-xs text-ink-500">Staff replying</p>
           </div>
           <div>
             <p className="text-2xl font-bold tabular-nums text-ink-900">
@@ -230,7 +227,7 @@ export default async function AdminOverviewPage() {
         </div>
         <div className="mt-5 flex flex-wrap gap-2 border-t border-ink-900/5 pt-4">
           {totalChats === 0 ? (
-            <span className="text-sm text-ink-500">No conversations yet.</span>
+            <span className="text-sm text-ink-500">No chats yet.</span>
           ) : (
             convByState
               .slice()
@@ -246,9 +243,9 @@ export default async function AdminOverviewPage() {
 
       <div className="grid gap-4 lg:grid-cols-3">
         {/* Live conversations */}
-        <Card title="Recent conversations" className="lg:col-span-2">
+        <Card title="Recent chats" className="lg:col-span-2">
           {liveChats.length === 0 ? (
-            <p className="text-sm text-ink-500">No conversations yet.</p>
+            <p className="text-sm text-ink-500">No chats yet.</p>
           ) : (
             <ul className="divide-y divide-ink-900/5 text-sm">
               {liveChats.map((chat) => (
@@ -315,7 +312,7 @@ export default async function AdminOverviewPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
                   <th className="py-2 pr-4 font-semibold">Name</th>
                   <th className="py-2 pr-4 font-semibold">Number</th>
                   <th className="py-2 pr-4 font-semibold">Email</th>

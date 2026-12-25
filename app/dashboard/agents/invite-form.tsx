@@ -21,13 +21,13 @@ export function InviteForm({
         <Input
           name="email"
           type="email"
-          label="Agent email"
+          label="Email"
           required
-          placeholder="agent@example.com"
+          placeholder="name@example.com"
         />
         <Select
           name="branchId"
-          label="Assign to branch"
+          label="Branch"
           required
           defaultValue={branches.some((b) => b.id === defaultBranchId) ? defaultBranchId : ""}
         >

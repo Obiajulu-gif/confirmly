@@ -140,8 +140,7 @@ export default async function StartOrderPage() {
 
         <p className="anim-fade-up mt-6 text-center text-xs leading-relaxed text-white/35" style={{ "--d": "0.4s" } as React.CSSProperties}>
           Sandbox note: this demo runs on Meta&apos;s test number, which can
-          only reply to verified test numbers. Payments use the Monnify
-          sandbox — no real money moves.
+          only reply to verified test numbers. Payments are in test mode, so no real money moves.
         </p>
       </main>
     </div>

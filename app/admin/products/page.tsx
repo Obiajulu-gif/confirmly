@@ -30,7 +30,7 @@ export default async function AdminProductsPage({
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-bold tracking-tight text-ink-900">
-        Products <span className="text-ink-400">(all stores)</span>
+        Products
       </h1>
 
       <Card>
@@ -57,7 +57,7 @@ export default async function AdminProductsPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
                   <th className="py-2 pr-4 font-semibold">Product</th>
                   <th className="py-2 pr-4 font-semibold">Store</th>
                   <th className="py-2 pr-4 font-semibold">Price</th>

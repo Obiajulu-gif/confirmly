@@ -65,14 +65,14 @@ const steps = [
   {
     n: "01",
     title: "Register your business",
-    body: "Sign up, register the business, and add a settlement bank account. Monnify validates the account name and issues a dedicated subaccount.",
+    body: "Sign up, register the business, and add a settlement bank account. Your bank confirms the account name.",
     visual: (
       <div className="space-y-2 font-mono text-xs">
         <div className="rounded-xl border border-[#17c19a]/30 bg-[#17c19a]/10 px-4 py-2.5 text-[#0d8067]">
-          Account name resolved: ADA STYLES LTD
+          Account name: ADA STYLES LTD
         </div>
         <div className="rounded-xl border border-[#17c19a]/30 bg-[#17c19a]/10 px-4 py-2.5 text-[#0d8067]">
-          Subaccount created: MFY_SUB_…
+          Bank account ready for payouts
         </div>
       </div>
     ),
@@ -110,12 +110,12 @@ const steps = [
   },
   {
     n: "04",
-    title: "Monnify collects and verifies",
-    body: "The customer pays a Monnify-generated checkout — never your personal account. The webhook is signature-checked, then the transaction is re-verified server-to-server.",
+    title: "Every payment is checked",
+    body: "The customer pays on a secure checkout, never into your personal account. The webhook is signature-checked, then the transaction is re-verified server-to-server.",
     visual: (
       <div className="space-y-2 font-mono text-xs">
         <div className="rounded-xl border border-[#17c19a]/30 bg-[#17c19a]/10 px-4 py-2.5 text-[#0d8067]">
-          monnify-signature · HMAC-SHA512 valid
+          Payment signature valid
         </div>
         <div className="rounded-xl border border-[#17c19a]/30 bg-[#17c19a]/10 px-4 py-2.5 text-[#0d8067]">
           GET /v2/transactions/… → PAID
@@ -129,7 +129,7 @@ const steps = [
   {
     n: "05",
     title: "Settlement routed to you",
-    body: "Every checkout carries your subaccount in its income split, so Monnify settles your share straight to your registered bank account — tracked separately from payment verification.",
+    body: "Your money goes to your registered bank account, and your dashboard shows where each payment is.",
     visual: (
       <div className="rounded-2xl border border-gray-200 bg-white px-5 py-4 font-mono text-xs text-gray-800 shadow-sm">
         <div className="flex justify-between gap-6">
@@ -153,7 +153,7 @@ const trust = [
   {
     icon: FileWarning,
     title: "Screenshots never count as proof",
-    body: "Only a server-verified Monnify transaction can mark an order paid. Claims and images are checked against the provider, not believed.",
+    body: "Only a confirmed payment can mark an order paid. Claims and pictures are checked, not believed.",
   },
   {
     icon: Store,
@@ -162,7 +162,7 @@ const trust = [
   },
   {
     icon: ShieldCheck,
-    title: "Monnify verified server-side",
+    title: "Payments we check ourselves",
     body: "Signed webhooks, idempotent events, and a second server-to-server verification before any state changes.",
   },
   {
@@ -189,11 +189,11 @@ const faqs = [
   },
   {
     q: "How is a payment actually confirmed?",
-    a: "Only a server-to-server verification against Monnify can mark an order paid. Screenshots, redirects and unsigned callbacks are never trusted — the provider is the single source of truth.",
+    a: "Only a check with our payment provider can mark an order paid. Screenshots, redirects and unsigned callbacks are never trusted — the provider is the single source of truth.",
   },
   {
     q: "Where does my money settle?",
-    a: "Into your own bank account. Each merchant gets a dedicated Monnify subaccount, and every checkout carries your income split, so Confirmly never holds a float.",
+    a: "To your own bank account. Depending on your setup, it is sent there directly or you withdraw it from your dashboard.",
   },
   {
     q: "What does the AI decide?",
@@ -380,7 +380,7 @@ export default async function LandingPage() {
                     The customer&apos;s money left their account
                   </h3>
                   <p className="mt-2 leading-relaxed text-gray-600">
-                    Established only by a server-side Monnify verification. No client redirect, no screenshot, and no unsigned webhook can set it.
+                    Set only after a check with our payment provider. No client redirect, no screenshot, and no unsigned webhook can set it.
                   </p>
                 </div>
               </Reveal>
@@ -394,7 +394,7 @@ export default async function LandingPage() {
                     Your bank has not been credited yet
                   </h3>
                   <p className="mt-2 leading-relaxed text-gray-600">
-                    Stays pending until a Monnify settlement event confirms payout. Your dashboard shows both, so the two are never confused.
+                    Stays pending until the payout is confirmed. Your dashboard shows both, so the two are never confused.
                   </p>
                 </div>
               </Reveal>
@@ -425,7 +425,7 @@ export default async function LandingPage() {
                 {
                   icon: Landmark,
                   title: "Settlement Account",
-                  body: "Validated bank account, dedicated Monnify subaccount, masked everywhere, replaceable only with reauthentication.",
+                  body: "Confirmed bank account, hidden everywhere, and changed only with your password.",
                 },
                 {
                   icon: Users,

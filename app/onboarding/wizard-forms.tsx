@@ -1,21 +1,31 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { Landmark, ShieldCheck, TriangleAlert } from "lucide-react";
 import { Button, Input } from "@/components/ui";
 import {
   confirmAccountAction,
   createBusinessAction,
   validateAccountAction,
+  verifyIdentityAction,
   type WizardState,
 } from "./actions";
 
 const EMPTY: WizardState = { error: null, resolvedAccountName: null, notice: null };
 
-export function BusinessForm() {
+/** Submits without React clearing the fields, so nothing is retyped after an error. */
+function keepFields(submit: (form: FormData) => void) {
+  return (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    startTransition(() => submit(form));
+  };
+}
+
+export function BusinessForm({ email }: { email: string }) {
   const [state, formAction, pending] = useActionState(createBusinessAction, EMPTY);
   return (
-    <form action={formAction} className="space-y-4" noValidate>
+    <form action={formAction} onSubmit={keepFields(formAction)} className="space-y-4" noValidate>
       <div className="grid gap-4 sm:grid-cols-2">
         <Input id="name" name="name" label="Business name" required placeholder="Ada Styles" />
         <Input id="category" name="category" label="Category" placeholder="Fashion" />
@@ -32,6 +42,7 @@ export function BusinessForm() {
           name="supportEmail"
           type="email"
           label="Support email"
+          defaultValue={email}
           placeholder="hello@yourbusiness.com"
         />
         <Input
@@ -47,8 +58,7 @@ export function BusinessForm() {
         <Input id="country" name="country" label="Country" defaultValue="Nigeria" />
       </div>
       <p className="text-xs text-ink-500">
-        Currency is NGN. Your store link and WhatsApp store code are generated
-        from the business name.
+        Prices are in naira. Your store code comes from the business name.
       </p>
       {state.error ? (
         <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
@@ -57,6 +67,58 @@ export function BusinessForm() {
       ) : null}
       <Button type="submit" disabled={pending} className="w-full">
         {pending ? "Registering business" : "Register business"}
+      </Button>
+    </form>
+  );
+}
+
+export function IdentityForm({ firstName, lastName }: { firstName: string; lastName: string }) {
+  const [state, formAction, pending] = useActionState(verifyIdentityAction, EMPTY);
+  return (
+    <form action={formAction} onSubmit={keepFields(formAction)} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Input id="firstName" name="firstName" label="First name" defaultValue={firstName} autoComplete="given-name" required />
+        <Input id="lastName" name="lastName" label="Last name" defaultValue={lastName} autoComplete="family-name" required />
+      </div>
+      <Input id="dateOfBirth" name="dateOfBirth" type="date" label="Date of birth" autoComplete="bday" required />
+      <div className="grid gap-4 sm:grid-cols-2">
+        <label className="block text-sm" htmlFor="idType">
+          <span className="mb-1.5 block font-medium text-ink-700">Check with</span>
+          <select
+            id="idType"
+            name="idType"
+            defaultValue="BVN"
+            className="w-full rounded-lg border border-ink-900/10 bg-surface-raised px-3 py-2 text-ink-900 focus:border-brand-500"
+          >
+            <option value="BVN">BVN</option>
+            <option value="NIN">NIN</option>
+          </select>
+        </label>
+        <Input
+          id="idNumber"
+          name="idNumber"
+          label="Number"
+          inputMode="numeric"
+          maxLength={11}
+          placeholder="11 digits"
+          autoComplete="off"
+          required
+        />
+      </div>
+      <label className="flex items-start gap-2 text-sm text-ink-700">
+        <input type="checkbox" name="consent" required className="mt-0.5 h-4 w-4 accent-brand-600" />
+        <span>
+          I agree that Confirmly may check these details with its licensed payment
+          provider.
+        </span>
+      </label>
+      {state.error ? (
+        <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
+          {state.error}
+        </p>
+      ) : null}
+      <Button type="submit" disabled={pending} className="w-full">
+        {pending ? "Checking…" : "Continue"}
       </Button>
     </form>
   );
@@ -112,11 +174,13 @@ export function SettlementForm({
           maxLength={12}
           value={accountNumber}
           onChange={(e) => setAccountNumber(e.target.value)}
-          placeholder="10-digit NUBAN"
+          placeholder="10 digits"
         />
         {!resolved && !notice ? (
           <Button type="submit" disabled={validating} className="w-full">
-            {validating ? "Validating with Monnify" : "Validate account"}
+            {validating
+              ? "Checking with your bank…"
+              : "Check account"}
           </Button>
         ) : null}
       </form>
@@ -132,13 +196,9 @@ export function SettlementForm({
                 <ShieldCheck className="mt-0.5 h-5 w-5 shrink-0 text-brand-700" aria-hidden />
                 <div className="text-sm">
                   <p className="font-semibold text-brand-800">
-                    Account resolved by Monnify
+                    Is this your account?
                   </p>
                   <p className="mt-0.5 text-lg font-bold text-ink-900">{resolved}</p>
-                  <p className="mt-1 text-xs text-ink-500">
-                    Settlements for verified payments will be routed to this
-                    account. Confirm only if this name is correct.
-                  </p>
                 </div>
               </div>
             </>
@@ -146,7 +206,7 @@ export function SettlementForm({
             <div className="flex items-start gap-3 rounded-xl bg-amber-50 p-4 ring-1 ring-amber-200">
               <TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-700" aria-hidden />
               <div className="text-sm text-amber-900">
-                <p className="font-semibold">Validation unavailable</p>
+                <p className="font-semibold">We couldn&apos;t check this account</p>
                 <p className="mt-1">{notice}</p>
               </div>
             </div>
@@ -158,19 +218,17 @@ export function SettlementForm({
           ) : null}
           <Button type="submit" disabled={confirming} className="w-full">
             {confirming
-              ? "Saving settlement account"
+              ? "Saving…"
               : resolved
-                ? "Confirm and create subaccount"
-                : "Save account for later validation"}
+                ? "Yes, use this account"
+                : "Save account"}
           </Button>
         </form>
       )}
 
       <p className="flex items-center gap-2 text-xs text-ink-500">
         <Landmark className="h-3.5 w-3.5" aria-hidden />
-        Your account number is encrypted at rest and only ever displayed
-        masked. Customers never see this account — they pay a Monnify-generated
-        checkout account.
+        Customers never see your account number.
       </p>
     </div>
   );

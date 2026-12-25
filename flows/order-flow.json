@@ -116,7 +116,7 @@
           },
           {
             "type": "TextBody",
-            "text": "Find a store and check out without leaving WhatsApp. Payments settle securely through Monnify."
+            "text": "Find a store and check out without leaving WhatsApp. Pay securely."
           },
           {
             "type": "Footer",
@@ -675,7 +675,7 @@
           },
           {
             "type": "TextCaption",
-            "text": "Tapping Confirm places your order and shows a secure Monnify payment link right here."
+            "text": "Tap Confirm to place your order and get your payment link."
           },
           {
             "type": "Footer",
@@ -715,7 +715,7 @@
           },
           {
             "type": "EmbeddedLink",
-            "text": "Pay now with Monnify",
+            "text": "Pay now",
             "on-click-action": {
               "name": "open_url",
               "url": "${data.checkout_url}"

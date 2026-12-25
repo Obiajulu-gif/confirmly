@@ -4,7 +4,7 @@ import { requireMerchantRole, BusinessAccessError } from "@/lib/authz/business-a
 import { prisma } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
 import { branchCloseBlockers } from "@/lib/business/service";
-import { Badge, Card, StatCard } from "@/components/ui";
+import { stateLabel, Badge, Card, StatCard } from "@/components/ui";
 import { StoreLogoWidget } from "../../settings/settings-widgets";
 import {
   activateBranchAction,
@@ -67,7 +67,7 @@ export default async function BranchDetailPage({
                   : "neutral"
             }
           >
-            {branch.status}
+            {stateLabel(branch.status)}
           </Badge>
         </div>
         <p className="mt-1 font-mono text-xs text-ink-500">
@@ -113,7 +113,7 @@ export default async function BranchDetailPage({
                   <span className="text-ink-500">{a.membership.user.email}</span>
                 </span>
                 <Badge tone={a.membership.status === "ACTIVE" ? "success" : "neutral"}>
-                  {a.membership.status}
+                  {stateLabel(a.membership.status)}
                 </Badge>
               </li>
             ))}

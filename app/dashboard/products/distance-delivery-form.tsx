@@ -115,8 +115,8 @@ export function DistanceDeliveryForm({
         />
       </div>
       <p className="text-xs text-ink-500">
-        Fee = base + per-km × distance, rounded up to the next whole km. Distance is measured in a
-        straight line, so roads add a little — set your per-km rate with that in mind.
+        The fee is the base fee plus the per km fee for each km. We measure in a straight
+        line, so roads can be a little longer.
       </p>
 
       {state.error ? (

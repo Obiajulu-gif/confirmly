@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
-import { Badge, Card, StatCard } from "@/components/ui";
+import { Badge, Card, EmptyState, orderDisplayState, StatCard, stateLabel, stateTone } from "@/components/ui";
 import {
   getConsolidatedMetrics,
   getBranchComparison,
@@ -22,37 +22,38 @@ export default async function OverviewPage() {
     scope.role === "MERCHANT" && !scope.activeBranchId
       ? getBranchComparison(branchIds)
       : Promise.resolve([]),
-    prisma.auditEvent.findMany({
+    prisma.order.findMany({
       where: { merchantId: { in: branchIds } },
       orderBy: { createdAt: "desc" },
-      take: 8,
-      include: { merchant: { select: { name: true } } },
+      take: 6,
+      include: {
+        customer: { select: { name: true, phoneNumber: true } },
+        payment: { select: { state: true } },
+      },
     }),
   ]);
 
-  const scopeLabel = scope.activeBranchId
+  const branchName = scope.activeBranchId
     ? (scope.branches.find((b) => b.id === scope.activeBranchId)?.name ?? "Branch")
-    : "All Branches";
+    : null;
 
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink-900">
-          {scope.role === "MERCHANT" ? "Merchant Dashboard" : "Branch Overview"}
-        </h1>
-        <p className="mt-1 text-sm text-ink-500">
-          {scopeLabel} · verified payment data only.
-        </p>
+        <h1 className="text-2xl font-bold tracking-tight text-ink-900">Home</h1>
+        {branchName && scope.branches.length > 1 ? (
+          <p className="mt-1 text-sm text-ink-500">{branchName}</p>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard
-          label="Verified revenue"
+          label="Sales"
           value={formatNaira(metrics.verifiedRevenueKobo)}
           sub={`${metrics.paidOrders} paid of ${metrics.totalOrders} orders`}
         />
         <StatCard
-          label="Pending orders"
+          label="Unpaid orders"
           value={metrics.pendingOrders.toLocaleString()}
           sub={`${metrics.cancelledOrders} cancelled`}
         />
@@ -62,22 +63,22 @@ export default async function OverviewPage() {
           sub={`${metrics.chatsNeedingAttention} need attention`}
         />
         <StatCard
-          label="Stock alerts"
+          label="Low stock"
           value={(metrics.lowStock + metrics.outOfStock).toLocaleString()}
           sub={`${metrics.outOfStock} out of stock`}
         />
       </div>
 
-      {comparison.length > 0 ? (
-        <Card title="Branch comparison">
+      {comparison.length > 1 ? (
+        <Card title="Branches">
           <div className="overflow-x-auto">
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
                   <th className="py-2 pr-4 font-semibold">Branch</th>
                   <th className="py-2 pr-4 font-semibold">Status</th>
                   <th className="py-2 pr-4 font-semibold">Paid orders</th>
-                  <th className="py-2 font-semibold">Verified revenue</th>
+                  <th className="py-2 font-semibold">Sales</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-900/5">
@@ -90,7 +91,7 @@ export default async function OverviewPage() {
                     </td>
                     <td className="py-3 pr-4">
                       <Badge tone={b.status === "ACTIVE" ? "success" : "neutral"}>
-                        {b.status}
+                        {stateLabel(b.status)}
                       </Badge>
                     </td>
                     <td className="py-3 pr-4 tabular-nums">{b.paidOrders}</td>
@@ -105,25 +106,46 @@ export default async function OverviewPage() {
         </Card>
       ) : null}
 
-      <Card title="Recent activity">
+      <Card
+        title="Latest orders"
+        action={
+          <Link href="/dashboard/orders" className="text-sm font-medium text-brand-700 hover:underline">
+            See all
+          </Link>
+        }
+      >
         {recent.length === 0 ? (
-          <p className="text-sm text-ink-500">No activity yet.</p>
+          <EmptyState title="No orders yet" hint="Share your store link to get your first order." />
         ) : (
           <ul className="divide-y divide-ink-900/5 text-sm">
-            {recent.map((event) => (
-              <li key={event.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
-                <span className="min-w-0 break-words text-ink-700">{event.event}</span>
-                <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <Badge tone="neutral">{event.merchant.name}</Badge>
-                  <span className="text-xs tabular-nums text-ink-500">
-                    {event.createdAt.toLocaleString("en-NG", {
-                      dateStyle: "short",
-                      timeStyle: "short",
-                    })}
-                  </span>
-                </span>
-              </li>
-            ))}
+            {recent.map((order) => {
+              const state = orderDisplayState(order.state, order.payment?.state);
+              return (
+                <li key={order.id}>
+                  <Link
+                    href={`/dashboard/orders/${order.id}`}
+                    className="flex items-center justify-between gap-3 py-3 hover:bg-brand-50/40"
+                  >
+                    <span className="min-w-0">
+                      <span className="block truncate font-medium text-ink-900">
+                        {order.customer.name ?? order.customer.phoneNumber}
+                      </span>
+                      <span className="block text-xs text-ink-500">
+                        {order.createdAt.toLocaleString("en-NG", {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                          timeZone: "Africa/Lagos",
+                        })}
+                      </span>
+                    </span>
+                    <span className="flex shrink-0 items-center gap-3">
+                      <span className="font-medium tabular-nums">{formatNaira(order.totalKobo)}</span>
+                      <Badge tone={stateTone(state)}>{stateLabel(state)}</Badge>
+                    </span>
+                  </Link>
+                </li>
+              );
+            })}
           </ul>
         )}
       </Card>

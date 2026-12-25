@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
-import { Badge, Card, EmptyState, stateTone } from "@/components/ui";
+import { Badge, Card, EmptyState, orderDisplayState, stateLabel, stateTone } from "@/components/ui";
 import { getDashboardScope, scopedBranchIds } from "@/lib/business/scope";
 import type { OrderState, Prisma } from "@prisma/client";
 
@@ -11,10 +11,10 @@ export const metadata = { title: "Orders" };
 
 const FILTERS: Array<{ value: string; label: string }> = [
   { value: "", label: "All" },
-  { value: "PAYMENT_PENDING", label: "Awaiting payment" },
+  { value: "PAYMENT_PENDING", label: "Waiting for payment" },
   { value: "PAID", label: "Paid" },
   { value: "NEEDS_ATTENTION", label: "Needs attention" },
-  { value: "FULFILLING", label: "Fulfilling" },
+  { value: "FULFILLING", label: "Preparing" },
   { value: "COMPLETED", label: "Completed" },
   { value: "CANCELLED", label: "Cancelled" },
 ];
@@ -57,7 +57,16 @@ export default async function OrdersPage({
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight text-ink-900">Orders</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-bold tracking-tight text-ink-900">Orders</h1>
+        <a
+          href="/api/business/reports/export"
+          title="All orders. Customer numbers are partly hidden."
+          className="rounded-lg border border-ink-900/10 px-3 py-2 text-sm font-semibold text-ink-700 hover:bg-ink-900/5"
+        >
+          Download
+        </a>
+      </div>
 
       <Card>
         <form method="GET" className="flex flex-col gap-3 sm:flex-row">
@@ -65,7 +74,7 @@ export default async function OrdersPage({
             type="search"
             name="q"
             defaultValue={q ?? ""}
-            placeholder="Search reference, customer, item…"
+            placeholder="Search orders"
             aria-label="Search orders"
             className="flex-1 rounded-lg border border-ink-900/10 bg-surface px-3 py-2 text-sm"
           />
@@ -92,25 +101,24 @@ export default async function OrdersPage({
         {orders.length === 0 ? (
           <div className="mt-6">
             <EmptyState
-              title="No orders match"
-              hint="Orders appear automatically as customers confirm on WhatsApp."
+              title={q || state ? "No orders match" : "No orders yet"}
+              hint="Orders from WhatsApp appear here."
             />
           </div>
         ) : (
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full min-w-[720px] text-left text-sm">
+            <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
-                  <th className="py-2 pr-4 font-semibold">Reference</th>
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
+                  <th className="py-2 pr-4 font-semibold">Order</th>
                   {showBranch ? (
-                    <th className="py-2 pr-4 font-semibold">Branch</th>
+                    <th className="hidden py-2 pr-4 font-semibold sm:table-cell">Branch</th>
                   ) : null}
-                  <th className="py-2 pr-4 font-semibold">Customer</th>
-                  <th className="py-2 pr-4 font-semibold">Items</th>
+                  <th className="hidden py-2 pr-4 font-semibold sm:table-cell">Customer</th>
+                  <th className="hidden py-2 pr-4 font-semibold sm:table-cell">Items</th>
                   <th className="py-2 pr-4 font-semibold">Amount</th>
-                  <th className="py-2 pr-4 font-semibold">Created</th>
-                  <th className="py-2 pr-4 font-semibold">Payment</th>
-                  <th className="py-2 font-semibold">Fulfilment</th>
+                  <th className="hidden py-2 pr-4 font-semibold sm:table-cell">Date</th>
+                  <th className="py-2 font-semibold">Status</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-900/5">
@@ -123,14 +131,17 @@ export default async function OrdersPage({
                       >
                         {order.reference}
                       </Link>
+                      <span className="mt-0.5 block text-xs text-ink-500 sm:hidden">
+                        {order.customer.name ?? order.customer.phoneNumber}
+                      </span>
                     </td>
                     {showBranch ? (
-                      <td className="py-3 pr-4 text-ink-600">{order.merchant.name}</td>
+                      <td className="hidden py-3 pr-4 text-ink-600 sm:table-cell">{order.merchant.name}</td>
                     ) : null}
-                    <td className="py-3 pr-4 text-ink-700">
+                    <td className="hidden py-3 pr-4 text-ink-700 sm:table-cell">
                       {order.customer.name ?? order.customer.phoneNumber}
                     </td>
-                    <td className="py-3 pr-4 text-ink-700">
+                    <td className="hidden py-3 pr-4 text-ink-700 sm:table-cell">
                       {order.items
                         .map((i) => `${i.quantity}× ${i.productNameSnapshot}`)
                         .join(", ")}
@@ -138,19 +149,16 @@ export default async function OrdersPage({
                     <td className="py-3 pr-4 font-medium tabular-nums">
                       {formatNaira(order.totalKobo)}
                     </td>
-                    <td className="py-3 pr-4 text-xs tabular-nums text-ink-500">
+                    <td className="hidden py-3 pr-4 text-xs tabular-nums text-ink-500 sm:table-cell">
                       {order.createdAt.toLocaleString("en-NG", {
                         dateStyle: "short",
                         timeStyle: "short",
                       })}
                     </td>
-                    <td className="py-3 pr-4">
-                      <Badge tone={stateTone(order.payment?.state ?? "CREATED")}>
-                        {order.payment?.state ?? "—"}
-                      </Badge>
-                    </td>
                     <td className="py-3">
-                      <Badge tone={stateTone(order.state)}>{order.state}</Badge>
+                      <Badge tone={stateTone(orderDisplayState(order.state, order.payment?.state))}>
+                        {stateLabel(orderDisplayState(order.state, order.payment?.state))}
+                      </Badge>
                     </td>
                   </tr>
                 ))}

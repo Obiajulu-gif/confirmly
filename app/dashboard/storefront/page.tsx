@@ -12,7 +12,7 @@ import {
 import { StoreFlyerCard } from "@/components/store-flyer-card";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "WhatsApp store" };
+export const metadata = { title: "Share store" };
 
 export default async function StorefrontPage() {
   const scope = await getDashboardScope();
@@ -51,26 +51,25 @@ export default async function StorefrontPage() {
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold tracking-tight text-ink-900">
-          WhatsApp store
+          Share your store
         </h1>
         <p className="mt-1 text-sm text-ink-500">
-          Share this link or QR anywhere your customers find you. Each one opens
-          WhatsApp straight in your store — ready to browse, order and pay.
+          Customers use this link or QR code to order on WhatsApp.
         </p>
       </div>
 
       {!digits ? (
-        <Card title="WhatsApp number not configured">
+        <Card>
           <EmptyState
-            title="No public WhatsApp number is set yet"
-            hint="Once your Confirmly WhatsApp number is live, your shareable store link and QR code appear here automatically."
+            title="Your link isn't ready yet"
+            hint="It appears here once WhatsApp is connected."
           />
         </Card>
       ) : links.length === 0 ? (
-        <Card title="No stores yet">
+        <Card>
           <EmptyState
-            title="You don't have a store to share yet"
-            hint="Create a branch to get its WhatsApp store link and QR code."
+            title="No store yet"
+            hint="Add a branch to get its link."
           />
         </Card>
       ) : (
@@ -85,10 +84,10 @@ export default async function StorefrontPage() {
         <section className="space-y-4" aria-labelledby="flyers-heading">
           <div>
             <h2 id="flyers-heading" className="text-lg font-bold tracking-tight text-ink-900">
-              Announce that you&apos;ve joined Confirmly
+              Flyers
             </h2>
             <p className="mt-1 text-sm text-ink-500">
-              A ready-made flyer for each store: share it with customers so they know where to order.
+              Send one to your customers.
             </p>
           </div>
           {branches.map((branch) => (

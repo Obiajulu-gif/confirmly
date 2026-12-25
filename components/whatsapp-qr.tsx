@@ -92,7 +92,7 @@ export async function WhatsAppQr() {
                 </a>
                 <span className="inline-flex items-center gap-2 text-sm text-white/45">
                   <ShieldCheck className="h-4 w-4 text-brand-400" />
-                  Payments verified by Monnify
+                  Every payment checked
                 </span>
               </div>
             </div>

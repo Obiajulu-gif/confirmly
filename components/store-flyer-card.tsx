@@ -68,12 +68,11 @@ export function StoreFlyerCard({
         />
         <div className="min-w-0 space-y-4">
           <p className="text-sm text-ink-700">
-            Tell your customers you&apos;ve joined Confirmly. The flyer carries your logo, your store
-            name and a QR code that opens your store in WhatsApp, plus Confirmly&apos;s contact
-            details. Post it on WhatsApp Status, Instagram or Facebook, or print it for your shop.
+            Has your store name, logo and QR code. Post it on WhatsApp Status or social media,
+            or print it.
           </p>
           <p className="text-xs text-ink-500">
-            Your logo comes from Settings → Store logo. Without one, your initials are used.
+            Add your logo in Settings.
           </p>
           <div className="flex flex-wrap gap-2">
             <button

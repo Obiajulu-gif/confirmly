@@ -115,17 +115,17 @@ describe("mapKoraCharge", () => {
 });
 
 describe("payment link message", () => {
-  it("names Kora and warns about the fee the customer pays", () => {
+  it("warns about the fee the customer pays on Kora", () => {
     const text = buildPaymentLinkText(550_000, "CFY-TEST", "https://pay.example", "KORA");
-    expect(text).toContain("Pay securely with Kora");
+    expect(text).toContain("https://pay.example");
     expect(text).toContain("processing fee is added at checkout");
-    expect(text).not.toContain("Monnify");
   });
 
-  it("keeps the Monnify wording, without a fee line, for Monnify", () => {
-    const text = buildPaymentLinkText(550_000, "CFY-TEST", "https://pay.example", "MONNIFY");
-    expect(text).toContain("Pay securely with Monnify");
-    expect(text).not.toContain("processing fee");
+  it("has no fee line for Monnify, and never names a provider in chat", () => {
+    const monnify = buildPaymentLinkText(550_000, "CFY-TEST", "https://pay.example", "MONNIFY");
+    const kora = buildPaymentLinkText(550_000, "CFY-TEST", "https://pay.example", "KORA");
+    expect(monnify).not.toContain("processing fee");
+    expect(monnify + kora).not.toMatch(/Kora|Monnify/);
   });
 });
 

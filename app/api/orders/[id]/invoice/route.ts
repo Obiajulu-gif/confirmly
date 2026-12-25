@@ -49,7 +49,8 @@ export async function POST(
             order.totalKobo,
             order.reference,
             checkoutUrl,
-            payment.provider
+            payment.provider,
+            payment.platformFeeKobo
           ),
         });
         await recordAudit({

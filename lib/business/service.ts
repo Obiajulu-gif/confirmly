@@ -43,6 +43,10 @@ export async function createBusinessForOwner(input: {
     where: { userId: input.userId, role: "MERCHANT", status: "ACTIVE" },
   });
 
+  // Looked up before the transaction: it uses its own connection, and waiting
+  // for one while holding another can time the transaction out.
+  const slug = existing ? "" : await uniqueBusinessSlug(input.name);
+
   const businessId = await prisma.$transaction(async (tx) => {
     let bizId: string;
     if (existing) {
@@ -58,7 +62,6 @@ export async function createBusinessForOwner(input: {
         },
       });
     } else {
-      const slug = await uniqueBusinessSlug(input.name);
       const business = await tx.business.create({
         data: {
           name: input.name,
@@ -101,7 +104,7 @@ export async function createBusinessForOwner(input: {
       tx,
     });
     return bizId;
-  });
+  }, { timeout: 25_000, maxWait: 10_000 });
 
   return { businessId };
 }
@@ -334,25 +337,32 @@ export async function walletSummary(businessId: string): Promise<WalletSummary> 
 export class WithdrawalError extends Error {}
 
 /**
- * Records an honest withdrawal REQUEST and reserves the funds with a ledger
- * debit. Does NOT move money — no Monnify payout is implemented. Status stays
- * REQUESTED for manual processing.
+ * Records a withdrawal REQUEST and reserves the funds with a ledger debit.
+ * Moves no money itself: a platform admin sends it from the payouts page.
  */
 export async function requestWithdrawal(input: {
   businessId: string;
   userId: string;
   amountKobo: number;
   destinationMasked?: string | null;
+  payoutProfileId?: string | null;
+  /** Payout fee, taken out of amountKobo. */
+  feeKobo?: number;
 }): Promise<{ withdrawalId: string; reference: string }> {
   if (!Number.isInteger(input.amountKobo) || input.amountKobo <= 0) {
     throw new WithdrawalError("Enter a valid amount.");
   }
-  const summary = await walletSummary(input.businessId);
-  if (input.amountKobo > summary.availableKobo) {
-    throw new WithdrawalError("Amount exceeds the available verified balance.");
-  }
   const reference = `WD-${randomCode(12)}`;
   const result = await prisma.$transaction(async (tx) => {
+    // One request at a time per business, so two can't spend the same balance.
+    await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${input.businessId} FOR UPDATE`;
+    const balance = await tx.walletLedgerEntry.aggregate({
+      where: { businessId: input.businessId },
+      _sum: { amountKobo: true },
+    });
+    if (input.amountKobo > (balance._sum.amountKobo ?? 0)) {
+      throw new WithdrawalError("Amount exceeds the available verified balance.");
+    }
     const withdrawal = await tx.withdrawal.create({
       data: {
         businessId: input.businessId,
@@ -360,6 +370,8 @@ export async function requestWithdrawal(input: {
         amountKobo: input.amountKobo,
         status: "REQUESTED",
         destinationMasked: input.destinationMasked ?? null,
+        payoutProfileId: input.payoutProfileId ?? null,
+        feeKobo: input.feeKobo ?? 0,
         reference,
       },
     });
@@ -381,14 +393,42 @@ export async function requestWithdrawal(input: {
       tx,
     });
     return withdrawal;
-  });
+  }, { maxWait: 10_000, timeout: 30_000 });
   return { withdrawalId: result.id, reference };
+}
+
+/** The shop's business, created for its owner when it doesn't have one yet. */
+async function ensureBusiness(merchantId: string): Promise<string | null> {
+  const owner = await prisma.merchantMembership.findFirst({
+    where: { merchantId, role: "OWNER" },
+    include: { merchant: true, user: { select: { email: true } } },
+  });
+  if (!owner) return null;
+  const membership = await prisma.businessMembership.findFirst({
+    where: { userId: owner.userId, role: "MERCHANT", status: "ACTIVE" },
+  });
+  if (!membership) {
+    const { businessId } = await createBusinessForOwner({
+      userId: owner.userId,
+      email: owner.user.email,
+      name: owner.merchant.name,
+      branchIds: [merchantId],
+    });
+    return businessId;
+  }
+  // Link only: createBusinessForOwner would overwrite the business's details.
+  await prisma.merchant.updateMany({
+    where: { id: merchantId, businessId: null },
+    data: { businessId: membership.businessId },
+  });
+  return membership.businessId;
 }
 
 /**
  * Credits a verified payment into the business wallet ledger. Idempotent via
- * the unique (type, paymentId) constraint. No-op when the branch has no
- * Business yet.
+ * the unique (type, paymentId) constraint. No-op when a Kora split pays the
+ * merchant's bank directly: crediting that too would let them withdraw the
+ * same money twice. The merchant is credited without Confirmly's service fee.
  */
 export async function creditPaymentToLedger(paymentId: string): Promise<void> {
   const payment = await prisma.payment.findUnique({
@@ -397,14 +437,20 @@ export async function creditPaymentToLedger(paymentId: string): Promise<void> {
       order: { select: { merchantId: true, merchant: { select: { businessId: true } } } },
     },
   });
-  if (!payment || payment.state !== "PAID") return;
-  const businessId = payment.order?.merchant?.businessId;
+  if (!payment || payment.state !== "PAID" || payment.koraSplitRef) return;
+  let businessId = payment.order?.merchant?.businessId;
+  // Kora money is in our balance, so it must always land in someone's wallet.
+  if (!businessId && payment.provider === "KORA") {
+    businessId = await ensureBusiness(payment.order.merchantId);
+  }
   if (!businessId) return;
   const data: Prisma.WalletLedgerEntryCreateInput = {
     business: { connect: { id: businessId } },
     branch: { connect: { id: payment.order.merchantId } },
     type: "PAYMENT_CREDIT",
-    amountKobo: payment.paidAmountKobo > 0 ? payment.paidAmountKobo : payment.expectedAmountKobo,
+    amountKobo:
+      (payment.paidAmountKobo > 0 ? payment.paidAmountKobo : payment.expectedAmountKobo) -
+      payment.platformFeeKobo,
     paymentId: payment.id,
     memo: "Verified payment",
   };

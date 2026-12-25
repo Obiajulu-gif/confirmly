@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { ADMIN_CUSTOMER_TABS, SectionTabs } from "@/components/section-tabs";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { setCustomerOptIn } from "../actions";
 
@@ -39,9 +40,8 @@ export default async function AdminCustomersPage({
 
   return (
     <div className="space-y-6">
-      <h1 className="text-2xl font-bold tracking-tight text-ink-900">
-        Customers
-      </h1>
+      <h1 className="text-2xl font-bold tracking-tight text-ink-900">Customers</h1>
+      <SectionTabs label="Customers" tabs={ADMIN_CUSTOMER_TABS} />
 
       <Card>
         <form method="GET" className="mb-4 flex gap-3">
@@ -67,7 +67,7 @@ export default async function AdminCustomersPage({
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
                   <th className="py-2 pr-4 font-semibold">Customer</th>
                   <th className="py-2 pr-4 font-semibold">Number</th>
                   <th className="py-2 pr-4 font-semibold">Store</th>

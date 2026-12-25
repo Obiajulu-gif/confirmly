@@ -3,10 +3,13 @@ import { getAdminSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { env, integrationStatus } from "@/lib/env";
 import { nvidiaHealthCheck } from "@/lib/ai/nvidia";
+import { koraNairaBalance } from "@/lib/kora/transfers";
+import { activeGateway } from "@/lib/payments/gateway";
 import { getAccessToken } from "@/lib/monnify/auth";
 import { validateBankAccount } from "@/lib/monnify/account-validation";
 import { authedRequest, isFeatureUnavailable } from "@/lib/monnify/auth";
 import { settlementCapabilityProbe } from "@/lib/monnify/settlements";
+import { ADMIN_SYSTEM_TABS, SectionTabs } from "@/components/section-tabs";
 import { Badge, Card } from "@/components/ui";
 import { TestSendWidget } from "./test-send-widget";
 
@@ -109,24 +112,32 @@ export default async function HealthPage() {
     });
   }
 
-  // Monnify auth
+  // Payments: only the provider in use
+  const gateway = activeGateway();
   let monnifyAuthed = false;
-  if (!config.monnify.configured) {
+  if (gateway === "KORA") {
+    try {
+      await koraNairaBalance();
+      rows.push({ name: "Payments", status: "Connected", lastCheck: now });
+    } catch {
+      rows.push({ name: "Payments", status: "Provider unavailable" });
+    }
+  } else if (!config.monnify.configured) {
     rows.push({
-      name: "Monnify authentication",
+      name: "Payments",
       status: "Missing",
-      detail: `Missing: ${config.monnify.missing.join(", ")}`,
+      detail: "Some payment settings are missing",
     });
   } else {
     try {
       await getAccessToken();
       monnifyAuthed = true;
-      rows.push({ name: "Monnify authentication", status: "Connected", lastCheck: now });
+      rows.push({ name: "Payments", status: "Connected", lastCheck: now });
     } catch {
-      rows.push({ name: "Monnify authentication", status: "Permission denied" });
+      rows.push({ name: "Payments", status: "Permission denied" });
     }
     rows.push({
-      name: "Monnify contract code",
+      name: "Payment contract code",
       status: env().MONNIFY_CONTRACT_CODE ? "Configured" : "Missing",
     });
   }
@@ -196,29 +207,22 @@ export default async function HealthPage() {
     });
   }
 
-  // Recent Monnify webhook
-  const lastMonnify = await prisma.webhookEvent.findFirst({
-    where: { provider: "MONNIFY" },
+  // Recent payment webhook
+  const lastPaymentEvent = await prisma.webhookEvent.findFirst({
+    where: { provider: gateway },
     orderBy: { createdAt: "desc" },
   });
   rows.push({
-    name: "Monnify webhook",
-    status: lastMonnify ? "Connected" : "Missing",
-    detail: lastMonnify ? undefined : "No webhook event recorded yet",
-    lastCheck: lastMonnify?.createdAt ?? null,
+    name: "Payment webhook",
+    status: lastPaymentEvent ? "Connected" : "Missing",
+    detail: lastPaymentEvent ? undefined : "No webhook event recorded yet",
+    lastCheck: lastPaymentEvent?.createdAt ?? null,
   });
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink-900">
-          Integration health
-        </h1>
-        <p className="mt-1 text-sm text-ink-500">
-          Platform-wide live diagnostics. Statuses only — key values and full
-          account numbers are never shown.
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold tracking-tight text-ink-900">System</h1>
+      <SectionTabs label="System" tabs={ADMIN_SYSTEM_TABS} />
 
       <Card>
         <ul className="divide-y divide-ink-900/5">
@@ -250,7 +254,7 @@ export default async function HealthPage() {
         </ul>
       </Card>
 
-      <Card title="Webhook callback URLs">
+      <Card title="Webhook addresses">
         <p className="text-sm text-ink-500">
           Configure these in the provider dashboards. They validate signatures
           and are never behind login.
@@ -270,9 +274,9 @@ export default async function HealthPage() {
             </p>
           </div>
           <div>
-            <dt className="font-medium text-ink-700">Monnify transaction webhook</dt>
+            <dt className="font-medium text-ink-700">Payments</dt>
             <dd className="mt-1 break-all rounded-lg bg-ink-900/5 px-3 py-2 font-mono text-xs">
-              {appUrl}/api/webhooks/monnify
+              {appUrl}/api/webhooks/{gateway.toLowerCase()}
             </dd>
           </div>
         </dl>

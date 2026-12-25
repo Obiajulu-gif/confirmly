@@ -1,12 +1,12 @@
-import Link from "next/link";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { formatNaira } from "@/lib/money";
+import { PRODUCT_TABS, SectionTabs } from "@/components/section-tabs";
 import { Badge, Card, EmptyState } from "@/components/ui";
 import { getDashboardScope, scopedBranchIds } from "@/lib/business/scope";
 
 export const dynamic = "force-dynamic";
-export const metadata = { title: "Inventory" };
+export const metadata = { title: "Stock" };
 
 export default async function InventoryPage() {
   const scope = await getDashboardScope();
@@ -23,16 +23,8 @@ export default async function InventoryPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink-900">Inventory</h1>
-        <p className="mt-1 text-sm text-ink-500">
-          Stock levels per branch. Edit quantities on the{" "}
-          <Link href="/dashboard/products" className="text-brand-700 hover:underline">
-            Products
-          </Link>{" "}
-          page.
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold tracking-tight text-ink-900">Products</h1>
+      <SectionTabs label="Products" tabs={PRODUCT_TABS} />
 
       <Card>
         {products.length === 0 ? (
@@ -41,7 +33,7 @@ export default async function InventoryPage() {
           <div className="overflow-x-auto">
             <table className="w-full min-w-[640px] text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
                   <th className="py-2 pr-4 font-semibold">Product</th>
                   {showBranch ? <th className="py-2 pr-4 font-semibold">Branch</th> : null}
                   <th className="py-2 pr-4 font-semibold">Price</th>

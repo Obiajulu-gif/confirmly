@@ -14,9 +14,9 @@ export function isGateway(provider: string | null | undefined): provider is Gate
   return provider === "MONNIFY" || provider === "KORA";
 }
 
-/** Provider name for customer- and merchant-facing copy. */
+/** Provider name for the payment screen, the only place we name one. */
 export function gatewayName(provider: string | null | undefined): string {
-  return provider === "KORA" ? "Kora" : "Monnify";
+  return provider === "KORA" ? "Kora" : "our payment provider";
 }
 
 /**

@@ -33,7 +33,7 @@ export function AuthShell({
         </div>
         <div className="relative max-w-md">
           <h2 className="text-3xl font-bold leading-tight tracking-tight">
-            Every naira confirmed by Monnify — never a screenshot.
+            Every naira confirmed with the bank, never a screenshot.
           </h2>
           <p className="mt-4 text-sm leading-relaxed text-white/60">
             Take WhatsApp orders that are priced from your real catalogue,
@@ -43,7 +43,7 @@ export function AuthShell({
             <ValueRow
               icon={<ShieldCheck className="h-5 w-5" />}
               title="Fraud-proof payments"
-              body="Only a verified Monnify response can mark an order paid."
+              body="An order is only marked paid when the money is confirmed."
             />
             <ValueRow
               icon={<Zap className="h-5 w-5" />}
@@ -53,7 +53,7 @@ export function AuthShell({
             <ValueRow
               icon={<BadgeCheck className="h-5 w-5" />}
               title="Settled to your bank"
-              body="Split to your own Monnify subaccount — no platform float."
+              body="Your sales go to your own bank account."
             />
           </ul>
         </div>

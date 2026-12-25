@@ -1,18 +1,19 @@
 # Adding merchants to Kora split payments
 
-Status: **plan only, nothing built** (12 Dec 2026). The owner chose option A in
+Status: **built, waiting for Kora to enable splits** (25 Dec 2026). Until then the
+fallback in [KORA_LIVE_TEST.md](KORA_LIVE_TEST.md) is used. The owner chose option A in
 [KORA_MIGRATION_PLAN.md](KORA_MIGRATION_PLAN.md): Kora sends each sale straight
 to the merchant's bank.
 
 ## The idea
 
-Kora has no API for adding a merchant's bank account. A person adds it in Kora's
+Kora says a bulk upload or API for adding bank accounts exists, but we can only
+request access once verified. Until then, a person adds each account in Kora's
 dashboard, which gives a reference like `KPY-SPA-12345`. A page in Confirmly's
 admin prepares each one, checks it and switches the merchant on. No AI and no
 robot logging in to Kora: its terms restrict robots without written permission.
 
-If Kora offers an API or bulk upload, it replaces steps 2-3 below and the rest
-stays the same.
+If we get that access, it replaces steps 2-3 below and the rest stays the same.
 
 ## How it works
 
@@ -116,8 +117,56 @@ start before it is committed.
 
 ## Waiting on Kora
 
-- Can one recipient receive 100%, and who pays the fee?
-- Can the bank transfer API be split per merchant?
-- Do splits work in test mode?
-- How do we learn that a merchant's share has settled, or failed?
-- Who funds a refund or chargeback after the merchant has been paid?
+Kora Support's reply, received 12 Dec 2026:
+
+| Question | Their answer |
+|---|---|
+| KYC | Still under review. Feedback promised within 24-48 hours; no missing document mentioned |
+| Enable splits | Only on a live account, so not before KYC is approved |
+| 100% to one recipient, customer pays the fee | Yes. Not yet tested |
+| Bulk upload or API for bank accounts | Exists. Request access once verified |
+| Learning that a merchant was paid, or that it failed | "A webhook notification will be sent". No event name given |
+| Splits on the bank transfer API | Can be requested once verified. Not a confirmed yes |
+
+Once KYC is approved, send one request for: split payments, the bank account API
+or bulk upload, and splits on `/charges/bank-transfer`.
+
+Still unanswered:
+
+- Which webhook event and fields report a merchant's payout, paid and failed?
+- How much is the payout fee, and is it taken from the merchant or from us?
+- Do split payouts count towards the daily payout limit, and what are the limits
+  after KYC?
+- What is the fee for each payment method?
+- How long does approval of a new recipient bank account take?
+
+## Base Tier limits (from the dashboard, 14 Dec 2026)
+
+| | Per transaction | Per day |
+|---|---|---|
+| All payins | N/A | ₦500,000 |
+| Pay with Bank Transfer (Checkout) | ₦200,000 | N/A |
+| All payouts | N/A | ₦100,000 |
+
+These are for Confirmly's whole account, so all shops share them. If split payouts
+count as payouts, shops together could receive only ₦100,000 a day. Bank transfer
+on checkout is the only payin method listed. Orders above ₦200,000 cannot be paid.
+
+## Found in Kora's public docs (14 Dec 2026)
+
+- **Percentage splits can send at most 70% to recipients.** Our 100% example
+  above conflicts with this, although Support said 100% is possible. Use a fixed
+  (flat) split: it only has to be less than the transaction amount.
+- The remainder goes to our default settlement account. Set that to the Kora
+  balance so the service fee stays there.
+- A failed split lands in our Kora wallet, and we send it by hand.
+- Each split payout costs Kora's standard payout fee. The amount is not published.
+- Settlement: bank transfer and Pay with Bank are instant; cards are T+1.
+- Refunds and chargebacks come out of **our** Kora balance, even when the merchant
+  has already been paid. The terms need a way to recover this from the merchant.
+- Limits: bank transfer 100 to 10,000,000; card 100 to 1,000,000 (NGN).
+
+Sources: [split FAQ](https://developers.korapay.com/docs/split-payment-faqs),
+[Split Payments](https://support.korapay.com/hc/en-us/articles/37894049330450-Split-Payments),
+[Refunds](https://support.korapay.com/hc/en-us/articles/33568265121554),
+[Chargeback](https://support.korapay.com/hc/en-us/articles/33567729977746-Chargeback).

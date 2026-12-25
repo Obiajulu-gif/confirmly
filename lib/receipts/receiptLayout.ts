@@ -47,7 +47,7 @@ export const defaultReceiptLayout: ReceiptLayoutConfig = {
     },
     paymentMethod: {
       x: 975,
-      y: 742,
+      y: 754,
       align: "right",
       fontSize: 38,
       maxWidth: 400,
@@ -56,16 +56,7 @@ export const defaultReceiptLayout: ReceiptLayoutConfig = {
     },
     providerReference: {
       x: 975,
-      y: 826,
-      align: "right",
-      fontSize: 38,
-      maxWidth: 400,
-      fontWeight: "600",
-      color: "#000000",
-    },
-    settlement: {
-      x: 975,
-      y: 918,
+      y: 866,
       align: "right",
       fontSize: 38,
       maxWidth: 400,

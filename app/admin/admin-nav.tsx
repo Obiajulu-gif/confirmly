@@ -5,26 +5,31 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  Banknote,
   Menu,
   LayoutDashboard,
   Store,
   Package,
   Users,
-  UserPlus,
-  Smartphone,
   Receipt,
 } from "lucide-react";
 import { NavDrawer } from "@/components/nav-drawer";
 
-const links = [
-  { href: "/admin", label: "Overview", icon: LayoutDashboard, exact: true },
+const links: Array<{
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  exact?: boolean;
+  /** Other pages reached through this entry's section tabs. */
+  also?: string[];
+}> = [
+  { href: "/admin", label: "Home", icon: LayoutDashboard, exact: true },
   { href: "/admin/merchants", label: "Merchants", icon: Store },
-  { href: "/admin/products", label: "Products", icon: Package },
-  { href: "/admin/customers", label: "Customers", icon: Users },
-  { href: "/admin/leads", label: "Leads", icon: UserPlus },
-  { href: "/admin/sessions", label: "WhatsApp numbers", icon: Smartphone },
   { href: "/admin/orders", label: "Orders", icon: Receipt },
-  { href: "/admin/integrations", label: "Integrations", icon: Activity },
+  { href: "/admin/payouts", label: "Payouts", icon: Banknote },
+  { href: "/admin/customers", label: "Customers", icon: Users, also: ["/admin/leads"] },
+  { href: "/admin/products", label: "Products", icon: Package },
+  { href: "/admin/integrations", label: "System", icon: Activity, also: ["/admin/sessions"] },
 ];
 
 export function AdminNav({ onNavigate }: { onNavigate?: () => void } = {}) {
@@ -35,7 +40,7 @@ export function AdminNav({ onNavigate }: { onNavigate?: () => void } = {}) {
         const Icon = link.icon;
         const active = link.exact
           ? pathname === link.href
-          : pathname.startsWith(link.href);
+          : [link.href, ...(link.also ?? [])].some((href) => pathname.startsWith(href));
         return (
           <Link
             key={link.href}
@@ -44,13 +49,13 @@ export function AdminNav({ onNavigate }: { onNavigate?: () => void } = {}) {
             aria-current={active ? "page" : undefined}
             className={`group flex items-center gap-2.5 whitespace-nowrap rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all ${
               active
-                ? "bg-brand-500/15 text-brand-300 shadow-[inset_2px_0_0_0_#34d399]"
-                : "text-white/60 hover:bg-white/[0.05] hover:text-white"
+                ? "bg-brand-50 text-brand-800"
+                : "text-ink-700 hover:bg-ink-900/5 hover:text-ink-900"
             }`}
           >
             <Icon
               aria-hidden="true"
-              className={`h-4 w-4 shrink-0 transition ${active ? "opacity-100" : "opacity-50 group-hover:opacity-90"}`}
+              className={`h-4 w-4 shrink-0 transition ${active ? "opacity-100" : "opacity-60 group-hover:opacity-100"}`}
             />
             <span className="truncate">{link.label}</span>
           </Link>
@@ -81,16 +86,16 @@ export function AdminMobileNav({ header, footer }: { header: ReactNode; footer: 
         aria-label="Open admin menu"
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/[0.05] text-white/80 transition hover:text-white"
+        className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-ink-900/10 text-ink-700 transition hover:bg-ink-900/5"
       >
         <Menu className="h-5 w-5" aria-hidden />
       </button>
       <NavDrawer open={open} onClose={close} label="Admin menu">
-        <div className="border-b border-white/10 p-5 pr-14">{header}</div>
+        <div className="border-b border-ink-900/10 p-5 pr-14">{header}</div>
         <div className="py-3">
           <AdminNav onNavigate={close} />
         </div>
-        <div className="mt-auto space-y-2 border-t border-white/10 p-4">{footer}</div>
+        <div className="mt-auto space-y-1 border-t border-ink-900/10 p-3">{footer}</div>
       </NavDrawer>
     </>
   );

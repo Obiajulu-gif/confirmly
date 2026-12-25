@@ -56,11 +56,11 @@ export function SignupForm() {
         />
         <span>
           I accept the{" "}
-          <Link href="/#security" className="font-semibold text-brand-700 underline">
+          <Link href="/terms" className="font-semibold text-brand-700 underline">
             Terms
           </Link>{" "}
           and{" "}
-          <Link href="/#security" className="font-semibold text-brand-700 underline">
+          <Link href="/privacy" className="font-semibold text-brand-700 underline">
             Privacy Policy
           </Link>
           .

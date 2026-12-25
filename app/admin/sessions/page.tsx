@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { prisma } from "@/lib/db";
+import { ADMIN_SYSTEM_TABS, SectionTabs } from "@/components/section-tabs";
 import { Badge, Card, EmptyState } from "@/components/ui";
 
 export const dynamic = "force-dynamic";
@@ -23,27 +24,20 @@ export default async function AdminSessionsPage() {
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-ink-900">
-          WhatsApp numbers
-        </h1>
-        <p className="mt-1 text-sm text-ink-500">
-          Every WhatsApp user who has messaged Confirmly ({sessions.length}{" "}
-          shown).
-        </p>
-      </div>
+      <h1 className="text-2xl font-bold tracking-tight text-ink-900">System</h1>
+      <SectionTabs label="System" tabs={ADMIN_SYSTEM_TABS} />
 
       <Card>
         {sessions.length === 0 ? (
           <EmptyState
             title="No WhatsApp numbers yet"
-            hint="Registrations appear when a customer first messages the number."
+            hint="They appear when a customer first messages."
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px] text-left text-sm">
               <thead>
-                <tr className="border-b border-ink-900/10 text-xs uppercase tracking-wide text-ink-500">
+                <tr className="border-b border-ink-900/10 text-sm text-ink-500">
                   <th className="py-2 pr-4 font-semibold">Number</th>
                   <th className="py-2 pr-4 font-semibold">Profile name</th>
                   <th className="py-2 pr-4 font-semibold">Active store</th>

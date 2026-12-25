@@ -282,6 +282,7 @@ export async function createZoneAction(
   }
 
   revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/delivery");
   return { error: null, ok: true };
 }
 
@@ -300,6 +301,7 @@ export async function updateZoneFeeAction(formData: FormData): Promise<void> {
     data: { feeKobo: nairaAmountToKobo(parsed.data.feeNaira) },
   });
   revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/delivery");
 }
 
 export async function toggleZoneActiveAction(formData: FormData): Promise<void> {
@@ -315,6 +317,7 @@ export async function toggleZoneActiveAction(formData: FormData): Promise<void> 
     data: { active: !zone.active },
   });
   revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/delivery");
 }
 
 // ---- Distance-based delivery -------------------------------------------------
@@ -345,6 +348,7 @@ export async function saveDistanceDeliveryAction(
       data: { deliveryBaseFeeKobo: null, deliveryPerKmKobo: null },
     });
     revalidatePath("/dashboard/products");
+    revalidatePath("/dashboard/delivery");
     return { error: null, ok: true };
   }
 
@@ -375,5 +379,6 @@ export async function saveDistanceDeliveryAction(
     },
   });
   revalidatePath("/dashboard/products");
+  revalidatePath("/dashboard/delivery");
   return { error: null, ok: true };
 }

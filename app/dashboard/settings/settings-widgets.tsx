@@ -86,9 +86,8 @@ export function StoreLogoWidget({
           )}
         </div>
         <div className="text-sm text-ink-500">
-          Shown on your store card in the WhatsApp store picker. Square images
-          work best (PNG/JPG/WebP). No logo? A branded initials tile is generated
-          automatically.
+          Customers see this when they choose a store. Use a square PNG, JPG or
+          WebP. Without one, we show your initials.
         </div>
       </div>
       <input
