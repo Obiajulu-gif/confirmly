@@ -1,5 +1,5 @@
 import "server-only";
-import { SignJWT, jwtVerify } from "jose";
+import { SignJWT, decodeJwt, jwtVerify } from "jose";
 import { compare, hash } from "bcryptjs";
 import { createHash, randomBytes } from "crypto";
 import { cookies } from "next/headers";
@@ -66,8 +66,24 @@ export async function verifySessionToken(
 export async function getSession(): Promise<SessionPayload | null> {
   const store = await cookies();
   const token = store.get(SESSION_COOKIE)?.value;
-  if (!token) return null;
-  return verifySessionToken(token);
+  return token ? resolveSession(token) : null;
+}
+
+/**
+ * The session behind a token, or null when the token is invalid, the account is
+ * gone, or its sessions were ended after this one began.
+ */
+export async function resolveSession(token: string): Promise<SessionPayload | null> {
+  const session = await verifySessionToken(token);
+  if (!session) return null;
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { sessionsValidFrom: true },
+  });
+  if (!user) return null;
+  // Tokens carry whole seconds, so compare in seconds.
+  const validFrom = Math.floor((user.sessionsValidFrom?.getTime() ?? 0) / 1000);
+  return (decodeJwt(token).iat ?? 0) >= validFrom ? session : null;
 }
 
 /**
@@ -108,13 +124,24 @@ export function isAdminEmail(email: string | null | undefined): boolean {
 
 /**
  * Session for the platform admin console. Returns null unless the signed-in
- * user's email is on the ADMIN_EMAILS allowlist. The console is cross-tenant,
- * so every admin page and action must gate on this.
+ * user's email is on the ADMIN_EMAILS allowlist AND they have proved they own
+ * it: sign-up accepts any address, so the address alone proves nothing. The
+ * console is cross-tenant, so every admin page and action must gate on this.
  */
 export async function getAdminSession(): Promise<SessionPayload | null> {
-  const session = await getSession();
+  return onlyAdmin(await getSession());
+}
+
+/** The same session if it belongs to a platform admin, otherwise null. */
+export async function onlyAdmin(
+  session: SessionPayload | null
+): Promise<SessionPayload | null> {
   if (!session || !isAdminEmail(session.email)) return null;
-  return session;
+  const user = await prisma.user.findUnique({
+    where: { id: session.userId },
+    select: { emailVerified: true },
+  });
+  return user?.emailVerified ? session : null;
 }
 
 export class InvalidCredentialsError extends Error {
@@ -151,7 +178,8 @@ export async function authenticate(
     where: { email: email.trim().toLowerCase() },
   });
   const ok = await compare(password, user?.passwordHash ?? DUMMY_HASH);
-  if (!ok || !user) throw new InvalidCredentialsError();
+  // Google-only accounts have no password, so none may match.
+  if (!ok || !user?.passwordHash) throw new InvalidCredentialsError();
 
   await prisma.user.update({
     where: { id: user.id },
@@ -173,6 +201,9 @@ export async function registerUser(input: {
   password: string;
 }): Promise<{ token: string; payload: SessionPayload }> {
   const email = input.email.trim().toLowerCase();
+  // Nobody may claim an admin address with only a password. A new admin signs in
+  // with Google first, which proves they own it.
+  if (isAdminEmail(email)) throw new EmailInUseError();
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) throw new EmailInUseError();
 
@@ -204,6 +235,9 @@ export function googleAuthConfigured(): boolean {
  * Signs a user in via Google. Matches by googleId, then by verified email
  * (links Google to an existing password account), else creates a new account
  * with no password. Returns a session token + payload.
+ *
+ * If that password account never confirmed its email, someone else may have
+ * made it, so its password and sessions stop working.
  */
 export async function upsertGoogleUser(input: {
   googleId: string;
@@ -222,6 +256,7 @@ export async function upsertGoogleUser(input: {
       where: { id: user.id },
       data: {
         googleId: input.googleId,
+        ...(user.emailVerified ? {} : { passwordHash: null, sessionsValidFrom: new Date() }),
         image: input.image ?? user.image,
         // Google has verified this address.
         emailVerified: user.emailVerified ?? new Date(),
@@ -320,7 +355,7 @@ export async function reauthenticate(
   password: string
 ): Promise<boolean> {
   const user = await prisma.user.findUnique({ where: { id: userId } });
-  return compare(password, user?.passwordHash ?? DUMMY_HASH);
+  return (await compare(password, user?.passwordHash ?? DUMMY_HASH)) && Boolean(user?.passwordHash);
 }
 
 export function sessionCookieOptions() {

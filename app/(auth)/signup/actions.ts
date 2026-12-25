@@ -11,7 +11,7 @@ import {
   sessionCookieOptions,
 } from "@/lib/auth";
 import { logger } from "@/lib/logger";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, sharedRateLimit } from "@/lib/shared-rate-limit";
 
 export interface SignupState {
   error: string | null;
@@ -50,8 +50,8 @@ export async function signupAction(
     return { error: parsed.error.issues[0]?.message ?? "Check your details" };
   }
 
-  const limited = rateLimit(`signup:${parsed.data.email.toLowerCase()}`, {
-    limit: 5,
+  const limited = await sharedRateLimit(`signup-ip:${await clientIp()}`, {
+    limit: 20,
     windowMs: 10 * 60_000,
   });
   if (!limited.ok) {

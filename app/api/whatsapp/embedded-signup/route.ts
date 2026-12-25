@@ -15,8 +15,9 @@ export const runtime = "nodejs";
 
 const bodySchema = z.object({
   code: z.string().min(1),
-  phoneNumberId: z.string().min(1),
-  wabaId: z.string().min(1),
+  // Both go into Graph API paths, so digits only.
+  phoneNumberId: z.string().regex(/^\d{5,30}$/),
+  wabaId: z.string().regex(/^\d{5,30}$/),
   numberProvider: z.string().min(1).optional(),
 });
 

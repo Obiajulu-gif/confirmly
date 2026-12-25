@@ -154,8 +154,6 @@ const envSchema = z.object({
     .string()
     .transform((value) => value === "true" || value === "1")
     .default("false"),
-  /** Only for the direct card API / encrypted payouts — not used by hosted checkout. */
-  KORA_ENCRYPTION_KEY: z.string().min(1).optional(),
   /**
    * Kora requires a valid customer email. For WhatsApp customers without
    * one we use `<waId>@<this domain>` — use a domain Confirmly owns, since

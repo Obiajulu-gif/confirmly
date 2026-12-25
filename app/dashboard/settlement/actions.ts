@@ -8,7 +8,7 @@ import {
   saveSettlementAccount,
   validateSettlementAccount,
 } from "@/lib/merchants/service";
-import { rateLimit } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 
 export interface ReplaceState {
   error: string | null;
@@ -54,7 +54,7 @@ export async function replaceAccountAction(
     return { ...EMPTY, error: parsed.error.issues[0]?.message ?? "Check the form" };
   }
 
-  const limited = rateLimit(`replace-account:${session.userId}`, {
+  const limited = await sharedRateLimit(`replace-account:${session.userId}`, {
     limit: 5,
     windowMs: 10 * 60_000,
   });

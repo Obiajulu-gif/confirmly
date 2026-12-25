@@ -10,7 +10,7 @@ import {
   SESSION_COOKIE,
   sessionCookieOptions,
 } from "@/lib/auth";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, sharedRateLimit } from "@/lib/shared-rate-limit";
 
 export interface LoginState {
   error: string | null;
@@ -40,11 +40,18 @@ export async function loginAction(
   }
   const { email, password, next } = parsed.data;
 
-  const limited = rateLimit(`login:${email.toLowerCase()}`, {
-    limit: 8,
-    windowMs: 5 * 60_000,
-  });
-  if (!limited.ok) {
+  // Strict per person and place; looser per account, so a stranger can't easily
+  // lock the owner out; loosest per IP, because mobile networks share them.
+  const ip = await clientIp();
+  const account = email.toLowerCase();
+  const windowMs = 5 * 60_000;
+  const checks = await Promise.all([
+    sharedRateLimit(`login:${account}:${ip}`, { limit: 8, windowMs }),
+    sharedRateLimit(`login:${account}`, { limit: 40, windowMs }),
+    sharedRateLimit(`login-ip:${ip}`, { limit: 60, windowMs }),
+  ]);
+  const limited = checks.find((c) => !c.ok);
+  if (limited) {
     return {
       error: `Too many attempts. Try again in ${limited.retryAfterSeconds}s.`,
       email: rawEmail,
