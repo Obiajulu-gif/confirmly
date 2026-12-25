@@ -28,6 +28,15 @@ signatures in constant time (`crypto.timingSafeEqual`), return **401** on any
 mismatch, and are excluded from the auth middleware so they can never be
 redirected to a login page.
 
+## Payment data and encryption
+
+- Card numbers never reach Confirmly. Customers type them on Kora's hosted
+  checkout, so Kora's "Encryption Key" is not used and must not be stored here.
+- Merchants' bank account numbers and WhatsApp tokens are encrypted in the
+  database with AES-256-GCM, using `ENCRYPTION_KEY`. Losing or changing that key
+  makes them unreadable.
+- Sending money needs a platform admin's password each time.
+
 ## Idempotency
 
 - Inbound WhatsApp messages are unique on the provider message id — duplicate
@@ -59,6 +68,13 @@ redirected to a login page.
   cookies containing a short-lived HS256 JWT signed with `AUTH_SECRET`.
 - Passwords are stored as bcrypt hashes (cost 12). Login uses a dummy-hash
   compare so user enumeration by timing is not possible, plus rate limiting.
+- Every session is checked against the database. Resetting a password signs out
+  every device.
+- Platform admins must be on `ADMIN_EMAILS` **and** have a confirmed email.
+  Password sign-up refuses those addresses, so a new admin signs in with Google
+  first.
+- Limits on sign-in, sign-up, password resets, bank-account changes and money
+  transfers are kept in the database, so they hold across server instances.
 - Every dashboard query and mutation is scoped by `merchantId` from the
   session — cross-tenant reads return nothing.
 

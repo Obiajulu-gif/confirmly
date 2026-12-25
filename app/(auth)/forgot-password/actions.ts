@@ -6,7 +6,7 @@ import { z } from "zod";
 import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
-import { rateLimit } from "@/lib/rate-limit";
+import { clientIp, sharedRateLimit } from "@/lib/shared-rate-limit";
 import { isEmailConfigured, passwordResetEmail, sendEmail } from "@/lib/email";
 
 export interface ForgotState {
@@ -32,10 +32,16 @@ export async function requestResetAction(
   if (!email.success) {
     return { message: null, error: "Enter a valid email address.", done: false };
   }
-  const limited = rateLimit(`reset:${email.data.toLowerCase()}`, {
-    limit: 3,
+  const byIp = await sharedRateLimit(`reset-ip:${await clientIp()}`, {
+    limit: 20,
     windowMs: 15 * 60_000,
   });
+  const limited = byIp.ok
+    ? await sharedRateLimit(`reset:${email.data.toLowerCase()}`, {
+        limit: 3,
+        windowMs: 15 * 60_000,
+      })
+    : byIp;
   if (!limited.ok) {
     return {
       message: null,
@@ -106,14 +112,25 @@ export async function resetPasswordAction(
       done: false,
     };
   }
+  const now = new Date();
   await prisma.$transaction([
     prisma.user.update({
       where: { id: record.userId },
-      data: { passwordHash: await hash(parsed.data.password, 12) },
+      data: {
+        passwordHash: await hash(parsed.data.password, 12),
+        // Signs out every device, including anyone who got in before the reset.
+        sessionsValidFrom: now,
+      },
     }),
-    prisma.passwordResetToken.update({
-      where: { id: record.id },
-      data: { usedAt: new Date() },
+    // Opening the emailed link proves they own the address.
+    prisma.user.updateMany({
+      where: { id: record.userId, emailVerified: null },
+      data: { emailVerified: now },
+    }),
+    // Older links for this account stop working too.
+    prisma.passwordResetToken.updateMany({
+      where: { userId: record.userId, usedAt: null },
+      data: { usedAt: now },
     }),
   ]);
   return {

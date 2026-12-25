@@ -11,7 +11,7 @@ import {
   revealAccountNumber,
   saveKoraReference,
 } from "@/lib/merchants/kora-accounts";
-import { rateLimit } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 
 /**
  * Kora payout-account setup. Every action re-checks the platform admin; the
@@ -39,7 +39,7 @@ async function run(
   if (!id.success) return fail("Refresh the page and try again.");
 
   if (password) {
-    const limited = rateLimit(`kora-account:${admin.userId}`, {
+    const limited = await sharedRateLimit(`kora-account:${admin.userId}`, {
       limit: 10,
       windowMs: 10 * 60_000,
     });

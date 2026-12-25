@@ -281,6 +281,9 @@ export async function applyVerifiedTransaction(
 
   const result = await prisma.$transaction(
     async (tx) => {
+    // The webhook and the customer's return often arrive together. The second
+    // waits here, then sees PAID, so nothing after a payment happens twice.
+    await tx.$queryRaw`SELECT id FROM "Payment" WHERE id = ${paymentId} FOR UPDATE`;
     const payment = await tx.payment.findUniqueOrThrow({
       where: { id: paymentId },
       include: { order: true },

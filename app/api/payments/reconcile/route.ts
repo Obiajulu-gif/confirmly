@@ -4,6 +4,7 @@ import { prisma } from "@/lib/db";
 import { reconcilePendingPayments } from "@/lib/payments/service";
 import { reconcileKoraTransfers } from "@/lib/payments/kora-transfers";
 import { AUDIT, recordAudit } from "@/lib/orders/audit";
+import { deleteExpiredRateLimits } from "@/lib/shared-rate-limit";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -34,6 +35,7 @@ export async function POST(request: NextRequest) {
   }
   const result = await reconcilePendingPayments(2);
   const transfers = await reconcileKoraTransfers().catch(() => null);
+  await deleteExpiredRateLimits().catch(() => undefined);
   await recordAudit({
     merchantId,
     event: AUDIT.RECONCILIATION_RUN,

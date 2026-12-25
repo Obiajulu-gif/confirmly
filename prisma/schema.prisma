@@ -222,6 +222,16 @@ enum WithdrawalStatus {
 // Models
 // ---------------------------------------------------------------------------
 
+/// Shared attempt counters, so limits hold across all server instances.
+model RateLimit {
+  /// SHA-256 of the limiter key; never the email or IP itself.
+  key     String   @id
+  count   Int
+  resetAt DateTime
+
+  @@index([resetAt])
+}
+
 model User {
   id           String    @id @default(cuid())
   name         String
@@ -233,6 +243,8 @@ model User {
   image        String?
   /** When the user confirmed their email (via a verification link or Google). */
   emailVerified DateTime?
+  /** Sessions issued before this are signed out (password reset, account takeover). */
+  sessionsValidFrom DateTime?
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt

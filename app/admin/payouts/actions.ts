@@ -13,7 +13,7 @@ import {
   sendWithdrawal,
   TransferError,
 } from "@/lib/payments/kora-transfers";
-import { rateLimit } from "@/lib/rate-limit";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 
 /**
  * Every action re-checks the platform admin. The two that move money also ask
@@ -36,7 +36,7 @@ async function run(
   const admin = await getAdminSession();
   if (!admin) return fail("Your admin session has expired. Sign in again.");
   if (password) {
-    const limited = rateLimit(`kora-transfer:${admin.userId}`, {
+    const limited = await sharedRateLimit(`kora-transfer:${admin.userId}`, {
       limit: 20,
       windowMs: 10 * 60_000,
     });
