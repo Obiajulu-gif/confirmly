@@ -5,7 +5,10 @@ import Link from "next/link";
 import { Menu, X, ArrowRight } from "lucide-react";
 import { ConfirmlyLogo } from "@/components/logo";
 
-export function LandingNav() {
+/** `authed` is resolved server-side from the session cookie; when true the
+ *  nav swaps Sign In / Get Started for a single Open dashboard action. It stays
+ *  true for as long as the session cookie is valid. */
+export function LandingNav({ authed = false }: { authed?: boolean }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   // Close menu on ESC key
@@ -63,18 +66,30 @@ export function LandingNav() {
         {/* Right Container: Desktop Auth/CTA & Mobile Hamburger */}
         {/* Desktop Container */}
         <div className="hidden md:flex items-center gap-2 rounded-full bg-white/95 p-1.5 pl-4 shadow-sm border border-gray-200/80 backdrop-blur-md transition hover:shadow-md">
-          <Link
-            href="/login"
-            className="text-sm font-semibold text-[#111827] transition hover:text-[#17c19a] pr-2"
-          >
-            Sign In
-          </Link>
-          <Link
-            href="/signup"
-            className="inline-flex items-center justify-center rounded-full bg-[#17c19a] px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0fa17f] active:scale-95"
-          >
-            Get Started
-          </Link>
+          {authed ? (
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#17c19a] px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0fa17f] active:scale-95"
+            >
+              Open dashboard
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="text-sm font-semibold text-[#111827] transition hover:text-[#17c19a] pr-2"
+              >
+                Sign In
+              </Link>
+              <Link
+                href="/signup"
+                className="inline-flex items-center justify-center rounded-full bg-[#17c19a] px-6 py-2.5 text-sm font-bold text-white shadow-sm transition hover:bg-[#0fa17f] active:scale-95"
+              >
+                Get Started
+              </Link>
+            </>
+          )}
         </div>
 
         {/* Mobile Hamburger Pill Button */}
@@ -119,20 +134,32 @@ export function LandingNav() {
               <div className="my-3 border-t border-gray-100" />
 
               <div className="flex flex-col gap-2.5 pt-1">
-                <Link
-                  href="/login"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center block rounded-2xl py-3 text-base font-semibold text-[#111827] hover:bg-gray-50 transition border border-gray-200"
-                >
-                  Sign In
-                </Link>
-                <Link
-                  href="/signup"
-                  onClick={() => setMobileMenuOpen(false)}
-                  className="w-full text-center block rounded-full py-3.5 text-base font-bold text-white bg-[#17c19a] hover:bg-[#0fa17f] shadow-lg shadow-[#17c19a]/25 transition active:scale-95"
-                >
-                  Get Started
-                </Link>
+                {authed ? (
+                  <Link
+                    href="/dashboard"
+                    onClick={() => setMobileMenuOpen(false)}
+                    className="w-full text-center block rounded-full py-3.5 text-base font-bold text-white bg-[#17c19a] hover:bg-[#0fa17f] shadow-lg shadow-[#17c19a]/25 transition active:scale-95"
+                  >
+                    Open dashboard
+                  </Link>
+                ) : (
+                  <>
+                    <Link
+                      href="/login"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="w-full text-center block rounded-2xl py-3 text-base font-semibold text-[#111827] hover:bg-gray-50 transition border border-gray-200"
+                    >
+                      Sign In
+                    </Link>
+                    <Link
+                      href="/signup"
+                      onClick={() => setMobileMenuOpen(false)}
+                      className="w-full text-center block rounded-full py-3.5 text-base font-bold text-white bg-[#17c19a] hover:bg-[#0fa17f] shadow-lg shadow-[#17c19a]/25 transition active:scale-95"
+                    >
+                      Get Started
+                    </Link>
+                  </>
+                )}
               </div>
             </div>
           </>

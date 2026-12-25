@@ -138,6 +138,7 @@ enum WebhookProvider {
 
 enum WebhookEventState {
   RECEIVED
+  PROCESSING
   PROCESSED
   IGNORED
   FAILED
@@ -223,13 +224,20 @@ model User {
   id           String    @id @default(cuid())
   name         String
   email        String    @unique
-  passwordHash String
+  /** Null for accounts created via a social provider (e.g. Google). */
+  passwordHash String?
+  /** Google account subject id, set when the user signs in with Google. */
+  googleId     String?   @unique
+  image        String?
+  /** When the user confirmed their email (via a verification link or Google). */
+  emailVerified DateTime?
   lastLoginAt  DateTime?
   createdAt    DateTime  @default(now())
   updatedAt    DateTime  @updatedAt
 
   memberships          MerchantMembership[]
   resetTokens          PasswordResetToken[]
+  verificationTokens   EmailVerificationToken[]
   businessMemberships  BusinessMembership[]
   invitationsSent      BranchAgentInvitation[] @relation("InvitedBy")
   withdrawalsRequested Withdrawal[]            @relation("RequestedBy")
@@ -273,6 +281,18 @@ model MerchantMembership {
 }
 
 model PasswordResetToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+model EmailVerificationToken {
   id        String    @id @default(cuid())
   userId    String
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -341,6 +361,7 @@ model Merchant {
   conversations     Conversation[]
   messages          WhatsAppMessage[]
   orders            Order[]
+  shipments         Shipment[]
   settlements       Settlement[]
   auditEvents       AuditEvent[]
   branchAssignments BranchAssignment[]
@@ -677,9 +698,62 @@ model Order {
   fulfilmentEvents FulfilmentEvent[]
   issues           OrderIssue[]
   review           Review?
+  shipment         Shipment?
 
   @@index([merchantId, state, createdAt])
   @@index([merchantId, createdAt])
+}
+
+/**
+ * Third-party courier shipment (currently GIG Logistics) booked for an order.
+ * One per order; its waybill drives tracking.
+ */
+model Shipment {
+  id                String         @id @default(cuid())
+  orderId           String         @unique
+  order             Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  merchantId        String
+  merchant          Merchant       @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  provider          String         @default("GIGL")
+  status            ShipmentStatus @default(QUOTED)
+  /** Courier waybill / tracking number, set once booked. */
+  waybill           String?        @unique
+  /** Latest raw courier scan code (e.g. GIGL "MAHD"). */
+  courierStatusCode String?
+  priceKobo         Int?
+  /** Raw quote + booking payloads for audit/debug (never contain secrets). */
+  quoteRaw          Json?
+  bookingRaw        Json?
+  bookedAt          DateTime?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  trackings ShipmentTracking[]
+
+  @@index([merchantId, status])
+}
+
+/** Append-only courier tracking events for a shipment. */
+model ShipmentTracking {
+  id         String    @id @default(cuid())
+  shipmentId String
+  shipment   Shipment  @relation(fields: [shipmentId], references: [id], onDelete: Cascade)
+  statusCode String
+  reason     String?
+  comment    String?
+  occurredAt DateTime?
+  createdAt  DateTime  @default(now())
+
+  @@index([shipmentId, createdAt])
+}
+
+enum ShipmentStatus {
+  QUOTED
+  BOOKED
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+  FAILED
 }
 
 /**
@@ -940,6 +1014,23 @@ model Business {
   active       Boolean  @default(true)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  /**
+   * Own WhatsApp number (Tech Provider / Embedded Signup). When these are set
+   * the business sends and receives on its own number instead of the shared
+   * Confirmly number. All null = business stays on the shared number + store
+   * code (free tier). See lib/whatsapp/credentials.ts and context.ts.
+   */
+  wabaId             String? @unique
+  waPhoneNumberId    String? @unique
+  waDisplayNumber    String?
+  /** AES-256-GCM encrypted long-lived/system-user token (lib/crypto.ts). */
+  waAccessTokenEnc   String?
+  /** none | connecting | register_pending | connected | error */
+  waStatus           String  @default("none")
+  waConnectedAt      DateTime?
+  /** Provisioned-number provider when the business had no number of its own. */
+  waNumberProvider   String?
 
   memberships   BusinessMembership[]
   branches      Merchant[]

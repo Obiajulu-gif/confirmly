@@ -9,6 +9,12 @@ import type { OrderState, Prisma } from "@prisma/client";
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Orders" };
 
+function shipmentTone(status: string) {
+  if (status === "DELIVERED") return "success" as const;
+  if (status === "CANCELLED" || status === "FAILED") return "danger" as const;
+  return "info" as const;
+}
+
 const FILTERS: Array<{ value: string; label: string }> = [
   { value: "", label: "All" },
   { value: "PAYMENT_PENDING", label: "Waiting for payment" },
@@ -50,6 +56,7 @@ export default async function OrdersPage({
       items: true,
       payment: true,
       merchant: { select: { name: true } },
+      shipment: { select: { status: true, waybill: true } },
     },
     orderBy: { createdAt: "desc" },
     take: 100,
@@ -118,7 +125,8 @@ export default async function OrdersPage({
                   <th className="hidden py-2 pr-4 font-semibold sm:table-cell">Items</th>
                   <th className="py-2 pr-4 font-semibold">Amount</th>
                   <th className="hidden py-2 pr-4 font-semibold sm:table-cell">Date</th>
-                  <th className="py-2 font-semibold">Status</th>
+                  <th className="py-2 pr-4 font-semibold">Status</th>
+                  <th className="hidden py-2 font-semibold sm:table-cell">Courier</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-ink-900/5">
@@ -155,10 +163,19 @@ export default async function OrdersPage({
                         timeStyle: "short",
                       })}
                     </td>
-                    <td className="py-3">
+                    <td className="py-3 pr-4">
                       <Badge tone={stateTone(orderDisplayState(order.state, order.payment?.state))}>
                         {stateLabel(orderDisplayState(order.state, order.payment?.state))}
                       </Badge>
+                    </td>
+                    <td className="hidden py-3 sm:table-cell">
+                      {order.shipment ? (
+                        <Badge tone={shipmentTone(order.shipment.status)}>
+                          {stateLabel(order.shipment.status)}
+                        </Badge>
+                      ) : (
+                        <span className="text-ink-400">—</span>
+                      )}
                     </td>
                   </tr>
                 ))}

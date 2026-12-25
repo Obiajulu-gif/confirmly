@@ -33,6 +33,7 @@
   "dependencies": {
     "@prisma/client": "^6.16.2",
     "@types/sharp": "^0.31.1",
+    "@upstash/qstash": "^2.13.0",
     "@vercel/blob": "^2.8.0",
     "bcryptjs": "^3.0.2",
     "gsap": "^3.15.0",

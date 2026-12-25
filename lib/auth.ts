@@ -1,10 +1,16 @@
 import "server-only";
 import { SignJWT, jwtVerify } from "jose";
 import { compare, hash } from "bcryptjs";
+import { createHash, randomBytes } from "crypto";
 import { cookies } from "next/headers";
 import { prisma } from "@/lib/db";
-import { env, requireEnv } from "@/lib/env";
+import { env, requireEnv, appUrl } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import {
+  emailVerificationEmail,
+  isEmailConfigured,
+  sendEmail,
+} from "@/lib/email";
 
 export const SESSION_COOKIE = "confirmly_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 24 * 7; // 7 days
@@ -186,6 +192,126 @@ export async function registerUser(input: {
   const token = await createSessionToken(payload);
   logger.info("user registered", { userId: user.id });
   return { token, payload };
+}
+
+/** True when Google OAuth is configured (both id and secret present). */
+export function googleAuthConfigured(): boolean {
+  const e = env();
+  return Boolean(e.GOOGLE_CLIENT_ID && e.GOOGLE_CLIENT_SECRET);
+}
+
+/**
+ * Signs a user in via Google. Matches by googleId, then by verified email
+ * (links Google to an existing password account), else creates a new account
+ * with no password. Returns a session token + payload.
+ */
+export async function upsertGoogleUser(input: {
+  googleId: string;
+  email: string;
+  name: string;
+  image?: string | null;
+}): Promise<{ token: string; payload: SessionPayload }> {
+  const email = input.email.trim().toLowerCase();
+  const name = input.name.trim().slice(0, 100) || email.split("@")[0]!;
+
+  let user = await prisma.user.findFirst({
+    where: { OR: [{ googleId: input.googleId }, { email }] },
+  });
+  if (user) {
+    user = await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        googleId: input.googleId,
+        image: input.image ?? user.image,
+        // Google has verified this address.
+        emailVerified: user.emailVerified ?? new Date(),
+        lastLoginAt: new Date(),
+      },
+    });
+  } else {
+    user = await prisma.user.create({
+      data: {
+        name,
+        email,
+        googleId: input.googleId,
+        image: input.image ?? null,
+        emailVerified: new Date(),
+        lastLoginAt: new Date(),
+      },
+    });
+    logger.info("user registered via google", { userId: user.id });
+  }
+
+  const payload: SessionPayload = {
+    userId: user.id,
+    email: user.email,
+    merchantId: await resolveMerchantId(user.id),
+  };
+  return { token: await createSessionToken(payload), payload };
+}
+
+const VERIFY_TTL_MS = 24 * 60 * 60_000; // 24 hours
+
+function hashVerificationToken(token: string): string {
+  return createHash("sha256").update(token).digest("hex");
+}
+
+/**
+ * Issues an email-verification link and sends it. No-op (returns false) when
+ * email is not configured, so sign-up never fails for lack of a provider — the
+ * account is still created, just unverified.
+ */
+export async function issueEmailVerification(user: {
+  id: string;
+  email: string;
+  name: string;
+}): Promise<boolean> {
+  const token = randomBytes(32).toString("base64url");
+  const expiresAt = new Date(Date.now() + VERIFY_TTL_MS);
+  await prisma.emailVerificationToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: hashVerificationToken(token),
+      expiresAt,
+    },
+  });
+  const link = `${appUrl()}/verify-email?token=${token}`;
+  if (!isEmailConfigured()) {
+    logger.info("email verification link issued", { verifyUrl: link });
+    return false;
+  }
+  const mail = emailVerificationEmail({ name: user.name, link, expiresAt });
+  await sendEmail({ to: user.email, ...mail });
+  return true;
+}
+
+/** Consumes a verification token and marks the email verified. */
+export async function verifyEmailToken(token: string): Promise<boolean> {
+  if (!token || token.length < 20) return false;
+  try {
+    const record = await prisma.emailVerificationToken.findUnique({
+      where: { tokenHash: hashVerificationToken(token) },
+    });
+    if (!record || record.usedAt || record.expiresAt < new Date()) return false;
+    await prisma.$transaction([
+      prisma.user.update({
+        where: { id: record.userId },
+        data: { emailVerified: new Date() },
+      }),
+      prisma.emailVerificationToken.update({
+        where: { id: record.id },
+        data: { usedAt: new Date() },
+      }),
+    ]);
+    return true;
+  } catch (err) {
+    // Missing table (migration not yet deployed) or any DB error: treat as
+    // an invalid link rather than a 500.
+    logger.warn("verifyEmailToken failed", {
+      reason: err instanceof Error ? err.message : "unknown",
+    });
+    return false;
+  }
 }
 
 /** Re-checks the password for sensitive changes (settlement account). */

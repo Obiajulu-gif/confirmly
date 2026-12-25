@@ -5,10 +5,12 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import {
   EmailInUseError,
+  issueEmailVerification,
   registerUser,
   SESSION_COOKIE,
   sessionCookieOptions,
 } from "@/lib/auth";
+import { logger } from "@/lib/logger";
 import { rateLimit } from "@/lib/rate-limit";
 
 export interface SignupState {
@@ -57,13 +59,25 @@ export async function signupAction(
   }
 
   try {
-    const { token } = await registerUser({
+    const { token, payload } = await registerUser({
       name: parsed.data.name,
       email: parsed.data.email,
       password: parsed.data.password,
     });
     const store = await cookies();
     store.set(SESSION_COOKIE, token, sessionCookieOptions());
+    // Send the verification email; never block sign-up if it fails.
+    try {
+      await issueEmailVerification({
+        id: payload.userId,
+        email: payload.email,
+        name: parsed.data.name,
+      });
+    } catch (mailErr) {
+      logger.warn("could not issue verification email", {
+        reason: mailErr instanceof Error ? mailErr.message : "unknown",
+      });
+    }
   } catch (err) {
     if (err instanceof EmailInUseError) {
       return { error: "An account with this email already exists. Try logging in." };

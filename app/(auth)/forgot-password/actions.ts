@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { rateLimit } from "@/lib/rate-limit";
+import { isEmailConfigured, passwordResetEmail, sendEmail } from "@/lib/email";
 
 export interface ForgotState {
   message: string | null;
@@ -48,22 +49,22 @@ export async function requestResetAction(
   });
   if (user) {
     const token = randomBytes(32).toString("base64url");
+    const expiresAt = new Date(Date.now() + RESET_TTL_MS);
     await prisma.passwordResetToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: hashToken(token),
-        expiresAt: new Date(Date.now() + RESET_TTL_MS),
-      },
+      data: { userId: user.id, tokenHash: hashToken(token), expiresAt },
     });
-    // No email provider is configured in this build — the reset link is
-    // written to the server log for the operator to relay.
-    logger.info("password reset link issued", {
-      resetUrl: `${env().APP_URL}/forgot-password?token=${token}`,
-    });
+    const link = `${env().APP_URL}/forgot-password?token=${token}`;
+    if (isEmailConfigured()) {
+      const mail = passwordResetEmail({ link, expiresAt });
+      await sendEmail({ to: user.email, ...mail });
+    } else {
+      // No email provider configured — log the link for the operator to relay.
+      logger.info("password reset link issued", { resetUrl: link });
+    }
   }
   return {
     message:
-      "If an account exists for that email, a reset link has been issued. This demo has no email service — the operator can find the link in the server logs.",
+      "If an account exists for that email, a reset link is on its way. Check your inbox (and spam).",
     error: null,
     done: false,
   };

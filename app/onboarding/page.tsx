@@ -14,6 +14,7 @@ import { env } from "@/lib/env";
 import { getBusinessSession } from "@/lib/authz/business-access";
 import { activeGateway, getSettlementBanks } from "@/lib/payments/gateway";
 import type { Bank } from "@/lib/payments/types";
+import { embeddedSignupConfigured } from "@/lib/whatsapp/embedded-signup";
 import { ConfirmlyLogo } from "@/components/logo";
 import { SubmitButton } from "@/components/submit-button";
 import { logoutAction } from "@/app/(auth)/login/actions";
@@ -270,6 +271,19 @@ export default async function OnboardingPage() {
               <p className="mt-4 text-xs text-ink-500">
                 Share link: {env().APP_URL}/start?store={merchant.storeCode}
               </p>
+
+              {embeddedSignupConfigured() ? (
+                <p className="mt-4 text-sm text-ink-500">
+                  Prefer your own WhatsApp number?{" "}
+                  <Link
+                    href="/dashboard/whatsapp"
+                    className="font-semibold text-brand-700 hover:underline"
+                  >
+                    Connect it
+                  </Link>
+                </p>
+              ) : null}
+
               <form action={finishOnboardingAction} className="mt-6">
                 <SubmitButton busy="Opening your dashboard…">Go to my dashboard</SubmitButton>
               </form>

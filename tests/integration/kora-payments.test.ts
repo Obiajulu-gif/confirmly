@@ -36,12 +36,16 @@ const ENV = {
   KORA_AUTO_PAYOUT_ENABLED: "false",
   FIXIE_URL: undefined as string | undefined,
   PAYMENT_FALLBACK_EMAIL_DOMAIN: "example.com",
+  RESEND_API_KEY: "re_test_fake",
+  EMAIL_FROM: "Confirmly <support@confirmliy.com>",
 };
 const saved: Record<string, string | undefined> = {};
 
 type Reply = { status: number; body: unknown };
 const calls: Array<{ path: string; body: Record<string, unknown> | null }> = [];
 const transfers = new Map<string, { status: string; amount: number; fee: number }>();
+const emails: Array<Record<string, unknown>> = [];
+let emailDown = false;
 let splitsEnabled = false;
 let transferResult: "success" | "failed" | "processing" = "success";
 /** Overrides the answer to the next payout or refund. `arrives`: Kora still did it. */
@@ -147,6 +151,11 @@ beforeAll(async () => {
   }
   resetEnvCache();
   vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+    if (url === "https://api.resend.com/emails") {
+      emails.push(JSON.parse(String(init?.body)));
+      if (emailDown) throw new Error("email is down");
+      return new Response(JSON.stringify({ id: "email_1" }), { status: 200 });
+    }
     const path = new URL(url).pathname.replace("/merchant/api/v1", "");
     if (!url.startsWith("https://kora.test/")) throw new Error(`unexpected request to ${url}`);
     const body = init?.body ? JSON.parse(String(init.body)) : null;
@@ -194,6 +203,8 @@ beforeAll(async () => {
 
 beforeEach(() => {
   calls.length = 0;
+  emails.length = 0;
+  emailDown = false;
   trouble = null;
   splitsEnabled = false;
   transferResult = "success";
@@ -292,6 +303,38 @@ describe("payouts to merchants", () => {
     expect(await balance()).toBe(before - 200_000);
   });
 
+  it("emails the merchant once, and only when the money has arrived", async () => {
+    transferResult = "processing";
+    const id = await ask(200_000);
+    await sendWithdrawal(id, ADMIN);
+    const w = await withdrawal(id);
+    expect(emails).toHaveLength(0);
+
+    transfers.get(w.reference)!.status = "success";
+    await Promise.all([
+      processTransferEvent("transfer.success", w.reference),
+      checkWithdrawal(id),
+    ]);
+    await reconcileKoraTransfers();
+    await vi.waitFor(() => expect(emails).toHaveLength(1), 5_000);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({
+      to: [`ada-${tag}@example.com`],
+      reply_to: "support@confirmliy.com",
+    });
+    expect(emails[0]!.subject).toContain("1,900");
+    expect(emails[0]!.text).toContain(w.reference);
+  });
+
+  it("still completes the withdrawal when the email can't be sent", async () => {
+    emailDown = true;
+    const id = await ask(200_000);
+    await sendWithdrawal(id, ADMIN);
+    await vi.waitFor(() => expect(emails).toHaveLength(1), 5_000);
+    expect((await withdrawal(id)).status).toBe("COMPLETED");
+  });
+
   it("returns the money once when the bank payout fails", async () => {
     const before = await balance();
     transferResult = "processing";
@@ -306,6 +349,7 @@ describe("payouts to merchants", () => {
     await reconcileKoraTransfers();
     expect((await withdrawal(id)).status).toBe("FAILED");
     expect(await balance()).toBe(before);
+    expect(emails).toHaveLength(0);
   });
 
   it("never treats a timeout as a failed payout", async () => {

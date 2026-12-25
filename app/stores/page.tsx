@@ -4,6 +4,7 @@ import { LandingFooter } from "@/components/landing-footer";
 import { StoreDirectory } from "@/components/store-directory";
 import { getPublicStoresSafe } from "@/lib/stores";
 import { ScrollMotion } from "@/components/scroll-motion";
+import { getSession } from "@/lib/auth";
 
 export const metadata: Metadata = {
   title: "Stores",
@@ -19,11 +20,15 @@ export default async function StoresPage({
 }: {
   searchParams: Promise<Search>;
 }) {
-  const [stores, params] = await Promise.all([getPublicStoresSafe(), searchParams]);
+  const [stores, params, session] = await Promise.all([
+    getPublicStoresSafe(),
+    searchParams,
+    getSession(),
+  ]);
 
   return (
     <div className="flex min-h-screen flex-col bg-[#fcfcfc] text-[#111827]">
-      <LandingNav />
+      <LandingNav authed={Boolean(session)} />
       <ScrollMotion />
       <main className="flex-1">
         <StoreDirectory

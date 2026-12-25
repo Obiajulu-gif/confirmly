@@ -17,7 +17,7 @@ export default async function OverviewPage() {
   if (!scope) redirect("/onboarding");
 
   const branchIds = scopedBranchIds(scope);
-  const [metrics, comparison, recent] = await Promise.all([
+  const [metrics, comparison, recent, noLocation] = await Promise.all([
     getConsolidatedMetrics(branchIds),
     scope.role === "MERCHANT" && !scope.activeBranchId
       ? getBranchComparison(branchIds)
@@ -30,6 +30,10 @@ export default async function OverviewPage() {
         customer: { select: { name: true, phoneNumber: true } },
         payment: { select: { state: true } },
       },
+    }),
+    prisma.merchant.findFirst({
+      where: { id: scope.activeBranchId ?? branchIds[0], storeLatitude: null },
+      select: { id: true },
     }),
   ]);
 
@@ -45,6 +49,15 @@ export default async function OverviewPage() {
           <p className="mt-1 text-sm text-ink-500">{branchName}</p>
         ) : null}
       </div>
+
+      {noLocation && branchIds.length ? (
+        <p className="text-sm text-ink-700">
+          Add your store location so customers can see delivery fees.{" "}
+          <Link href="/dashboard/delivery" className="font-semibold text-brand-700 hover:underline">
+            Add location
+          </Link>
+        </p>
+      ) : null}
 
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
         <StatCard

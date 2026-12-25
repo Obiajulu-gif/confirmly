@@ -33,6 +33,8 @@ export interface CreateBusinessInput {
   supportEmail?: string;
   phoneNumber?: string;
   address?: string;
+  /** Where the store is on the map, when known. */
+  location?: { latitude: number; longitude: number };
   stateRegion?: string;
   country?: string;
 }
@@ -73,6 +75,8 @@ export async function createBusinessForUser(
       supportEmail: input.supportEmail?.trim() || user.email,
       phoneNumber: input.phoneNumber?.trim() || null,
       address: input.address?.trim() || null,
+      storeLatitude: input.location?.latitude ?? null,
+      storeLongitude: input.location?.longitude ?? null,
       stateRegion: input.stateRegion?.trim() || null,
       country: input.country?.trim() || "Nigeria",
       currency: "NGN",

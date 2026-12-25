@@ -2,8 +2,11 @@ import "server-only";
 import type { Prisma } from "@prisma/client";
 import { BIZ_AUDIT, recordBusinessAudit } from "@/lib/business/audit";
 import { creditPaymentToLedger } from "@/lib/business/service";
+import { SUPPORT_EMAIL } from "@/lib/contact";
 import { decryptString } from "@/lib/crypto";
 import { prisma, type TxClient } from "@/lib/db";
+import { defer } from "@/lib/defer";
+import { sendEmail, withdrawalPaidEmail } from "@/lib/email";
 import { env } from "@/lib/env";
 import {
   findPayout,
@@ -241,7 +244,7 @@ async function applyPayout(id: string, outcome: TransferOutcome): Promise<void> 
     }
     return;
   }
-  await prisma.$transaction(async (tx) => {
+  const completed = await prisma.$transaction(async (tx) => {
     const w = await tx.withdrawal.findUniqueOrThrow({ where: { id } });
     if (outcome.status === "success") {
       const expected = w.amountKobo - w.feeKobo;
@@ -251,7 +254,7 @@ async function applyPayout(id: string, outcome: TransferOutcome): Promise<void> 
           where: { id, status: "PROCESSING" },
           data: { failureReason: "The payment provider reports a different amount. Check its dashboard." },
         });
-        return;
+        return false;
       }
       const done = await tx.withdrawal.updateMany({
         where: { id, status: "PROCESSING" },
@@ -262,17 +265,47 @@ async function applyPayout(id: string, outcome: TransferOutcome): Promise<void> 
           failureReason: null,
         },
       });
-      if (done.count !== 1) return;
+      if (done.count !== 1) return false;
       await recordBusinessAudit({
         businessId: w.businessId,
         event: BIZ_AUDIT.WITHDRAWAL_COMPLETED,
         metadata: { reference: w.reference, amountKobo: expected },
         tx,
       });
-      return;
+      return true;
     }
     await failWithdrawal(tx, w, "PROCESSING", outcome.message ?? "The bank payout failed.");
+    return false;
   }, TX);
+  // Only the call that completed it gets here, so the merchant gets one email.
+  if (completed) defer(() => emailWithdrawalPaid(id));
+}
+
+/** Never throws: the money has already moved, so a lost email changes nothing. */
+async function emailWithdrawalPaid(id: string): Promise<void> {
+  try {
+    const w = await prisma.withdrawal.findUniqueOrThrow({
+      where: { id },
+      include: { requestedBy: { select: { name: true, email: true } } },
+    });
+    const mail = withdrawalPaidEmail({
+      name: w.requestedBy.name,
+      paidKobo: w.amountKobo - w.feeKobo,
+      feeKobo: w.feeKobo,
+      destination: w.destinationMasked,
+      reference: w.reference,
+      link: `${env().APP_URL.replace(/\/+$/, "")}/dashboard/withdrawals`,
+    });
+    const result = await sendEmail({ to: w.requestedBy.email, replyTo: SUPPORT_EMAIL, ...mail });
+    if (result.status !== "sent") {
+      logger.warn("withdrawal email not sent", { withdrawalId: id, status: result.status });
+    }
+  } catch (err) {
+    logger.warn("withdrawal email not sent", {
+      withdrawalId: id,
+      reason: err instanceof Error ? err.message : "unknown",
+    });
+  }
 }
 
 /** Closes a withdrawal and gives the money back to the wallet, once. */

@@ -2,6 +2,7 @@ import "server-only";
 import fs from "fs";
 import path from "path";
 import QRCode from "qrcode";
+import { SUPPORT_EMAIL } from "@/lib/contact";
 import { fitTextWithFont, getReceiptFonts, measureText, renderTextPath } from "@/lib/receipts/fonts";
 
 /**
@@ -21,7 +22,7 @@ export const FLYER_HEIGHT = 1350;
 export const CONFIRMLY_CONTACT = {
   website: "confirmliy.com",
   phone: "07044860938",
-  email: "confirmlylimited@gmail.com",
+  email: SUPPORT_EMAIL,
 } as const;
 
 const BRAND = "#17c19a";

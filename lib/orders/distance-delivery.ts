@@ -109,8 +109,16 @@ export function distanceZoneLabel(km: number): string {
  * Maps link containing "@6.5244,3.3792", "q=6.5244,3.3792" or "ll=…".
  */
 export function parseCoordinates(input: string): GeoPoint | null {
-  const text = decodeURIComponent(input.trim());
+  let text = input.trim();
+  try {
+    text = decodeURIComponent(text);
+  } catch {
+    // A plain "%" in what someone typed: use the text as it is.
+  }
   const patterns = [
+    // A named place in a Google Maps link; "@" is only the middle of the screen.
+    /!3d(-?\d{1,2}(?:\.\d+)?)!4d(-?\d{1,3}(?:\.\d+)?)/,
+    /\/search\/(-?\d{1,2}(?:\.\d+)?),[\s+]*(-?\d{1,3}(?:\.\d+)?)/,
     /@(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/,
     /[?&](?:q|ll|query|destination)=(-?\d{1,2}(?:\.\d+)?),\s*(-?\d{1,3}(?:\.\d+)?)/,
     /^(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{1,3}(?:\.\d+)?)$/,

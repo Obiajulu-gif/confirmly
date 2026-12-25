@@ -11,6 +11,7 @@ import {
   sessionCookieOptions,
 } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { findPlace } from "@/lib/geo";
 import {
   createBusinessForUser,
   MerchantServiceError,
@@ -40,6 +41,7 @@ const businessSchema = z.object({
   supportEmail: z.string().email().optional().or(z.literal("")),
   phoneNumber: z.string().max(20).optional().or(z.literal("")),
   address: z.string().max(200).optional().or(z.literal("")),
+  location: z.string().max(500).optional().or(z.literal("")),
   stateRegion: z.string().max(60).optional().or(z.literal("")),
   country: z.string().max(60).optional().or(z.literal("")),
 });
@@ -56,6 +58,17 @@ export async function createBusinessAction(
   if (!parsed.success) {
     return { ...EMPTY, error: parsed.error.issues[0]?.message ?? "Check the form" };
   }
+  // An unreadable location is worth fixing now; an address we can't find is not.
+  const typed = parsed.data.location?.trim();
+  const place = await findPlace(
+    typed || [parsed.data.address, parsed.data.stateRegion].filter(Boolean).join(", ")
+  );
+  if (typed && !place) {
+    return {
+      ...EMPTY,
+      error: "Couldn't find that location. Use your current location, paste a full Google Maps link, or leave it empty.",
+    };
+  }
   try {
     const merchant = await createBusinessForUser(session.userId, {
       name: parsed.data.name,
@@ -64,6 +77,7 @@ export async function createBusinessAction(
       supportEmail: parsed.data.supportEmail || undefined,
       phoneNumber: parsed.data.phoneNumber || undefined,
       address: parsed.data.address || undefined,
+      location: place ?? undefined,
       stateRegion: parsed.data.stateRegion || undefined,
       country: parsed.data.country || undefined,
     });

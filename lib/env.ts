@@ -25,6 +25,30 @@ const envSchema = z.object({
   WHATSAPP_BUSINESS_ACCOUNT_ID: z.string().min(1).optional(),
   WHATSAPP_APP_SECRET: z.string().min(1).optional(),
   WHATSAPP_VERIFY_TOKEN: z.string().min(8).optional(),
+  /** Meta app id (public). Used server-side to exchange an Embedded Signup
+   *  code for a business token. Mirror to NEXT_PUBLIC_WHATSAPP_APP_ID for the
+   *  client FB.login call. */
+  WHATSAPP_APP_ID: z.string().min(1).optional(),
+  /** WhatsApp Embedded Signup configuration id. Mirror to
+   *  NEXT_PUBLIC_WHATSAPP_ES_CONFIG_ID for the client. */
+  WHATSAPP_ES_CONFIG_ID: z.string().min(1).optional(),
+  /** QStash (Upstash) durable queue. When set, the webhook enqueues inbound
+   *  processing instead of running it inline via defer()/after(). All optional:
+   *  with none set, processing falls back to defer() (current behaviour). */
+  /** QStash project host, e.g. https://qstash-eu-central-1.upstash.io. When
+   *  unset, the legacy global host (qstash.upstash.io) is used. */
+  QSTASH_URL: z.string().url().optional(),
+  QSTASH_TOKEN: z.string().min(1).optional(),
+  QSTASH_CURRENT_SIGNING_KEY: z.string().min(1).optional(),
+  QSTASH_NEXT_SIGNING_KEY: z.string().min(1).optional(),
+  /** Google OAuth (Sign in with Google). Both required to enable the button. */
+  GOOGLE_CLIENT_ID: z.string().min(1).optional(),
+  GOOGLE_CLIENT_SECRET: z.string().min(1).optional(),
+  /**
+   * Google Maps key with the Geocoding API on. Optional: lets customers and
+   * stores type an address instead of sharing a location. Server-side only.
+   */
+  GOOGLE_MAPS_API_KEY: z.string().min(1).optional(),
   WHATSAPP_GRAPH_VERSION: z
     .string()
     .regex(/^v\d+\.\d+$/)
@@ -153,17 +177,20 @@ const envSchema = z.object({
    */
   PAYMENT_FALLBACK_EMAIL_DOMAIN: z.string().min(3).optional(),
 
-  /** GIG Logistics delivery. Off by default; staging host by default. */
-  GIGL_ENABLED: z
-    .string()
-    .transform((value) => value === "true" || value === "1")
-    .default("false"),
+  /**
+   * GIG Logistics (GIGL) third-party courier. Optional: without credentials,
+   * giglConfigured() is false and the UI hides courier booking, falling back to
+   * the merchant's own delivery zones / distance pricing. GIGL_PASSWORD is a
+   * secret — set it in the host env, never in code.
+   */
   GIGL_BASE_URL: z
     .string()
     .url()
     .default("https://dev-thirdpartynode.theagilitysystems.com"),
-  GIGL_EMAIL: z.string().min(1).optional(),
+  GIGL_EMAIL: z.string().email().optional(),
   GIGL_PASSWORD: z.string().min(1).optional(),
+  /** GIGL vehicle type for booked shipments (enum per GIGL; 1 = default). */
+  GIGL_VEHICLE_TYPE: z.coerce.number().int().default(1),
 
   DEMO_MODE: z
     .string()
@@ -174,7 +201,7 @@ const envSchema = z.object({
    * Transactional email via Resend (https://resend.com). Optional: without a
    * key, invitations still work and the merchant copies the link manually.
    * EMAIL_FROM must use a domain verified in Resend, e.g.
-   * "Confirmly <invites@yourdomain.com>".
+   * "Confirmly <support@confirmliy.com>".
    */
   RESEND_API_KEY: z.string().min(1).optional(),
   EMAIL_FROM: z.string().min(3).optional(),
@@ -284,7 +311,8 @@ export type IntegrationName =
   | "nvidia"
   | "monnify"
   | "kora"
-  | "email";
+  | "email"
+  | "gigl";
 
 const INTEGRATION_KEYS: Record<IntegrationName, (keyof Env)[]> = {
   database: ["DATABASE_URL"],
@@ -298,6 +326,7 @@ const INTEGRATION_KEYS: Record<IntegrationName, (keyof Env)[]> = {
   monnify: ["MONNIFY_API_KEY", "MONNIFY_SECRET_KEY", "MONNIFY_CONTRACT_CODE"],
   kora: ["KORA_SECRET_KEY", "KORA_PUBLIC_KEY"],
   email: ["RESEND_API_KEY", "EMAIL_FROM"],
+  gigl: ["GIGL_EMAIL", "GIGL_PASSWORD"],
 };
 
 /** Safe diagnostics: variable names only, never values. */

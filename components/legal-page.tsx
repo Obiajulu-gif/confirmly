@@ -1,9 +1,10 @@
 import type { ReactNode } from "react";
 import { LandingNav } from "@/components/landing-nav";
 import { LandingFooter } from "@/components/landing-footer";
+import { SUPPORT_EMAIL } from "@/lib/contact";
 
 // A monitored inbox, not the WhatsApp number: the ordering bot answers that.
-export const LEGAL_CONTACT_EMAIL = "confirmlylimited@gmail.com";
+export const LEGAL_CONTACT_EMAIL = SUPPORT_EMAIL;
 
 /** Shared shell for the Privacy Policy and Terms of Service. */
 export function LegalPage({

@@ -24,6 +24,10 @@ import {
   quoteDistanceDelivery,
   recentPin,
 } from "@/lib/orders/distance-delivery";
+import { addressLookupConfigured, findPlace, saveCustomerPlace } from "@/lib/geo";
+import { giglConfigured } from "@/lib/gigl/client";
+import { quoteGiglDelivery } from "@/lib/gigl/service";
+import { GIGL_ZONE_ID, GIGL_ZONE_LABEL } from "@/lib/gigl/map";
 
 /**
  * Server-side resolver for the native ordering Flow. Given the decrypted
@@ -423,6 +427,9 @@ function distinctOptions(values: Array<string | null>): Row[] {
   return rows;
 }
 
+/** Choice meaning "find the address I typed and price delivery to it". */
+const TYPED_PLACE_ID = "TYPED_PLACE";
+
 // ---- Delivery --------------------------------------------------------------
 
 /**
@@ -452,31 +459,94 @@ async function distanceOption(merchantId: string, waId: string) {
   return { enabled: true as const, quote: quoteDistanceDelivery(pricing, pin), pin };
 }
 
+/**
+ * GIGL courier option: priced store → the customer's last shared pin. Needs
+ * only the store coordinates + a recent pin (independent of the merchant's own
+ * distance-pricing settings). Returns null when GIGL is off or no store coords.
+ */
+async function giglOption(merchantId: string, waId: string, valueKobo: number) {
+  if (!giglConfigured()) return null;
+  const [merchant, customer] = await Promise.all([
+    prisma.merchant.findUnique({
+      where: { id: merchantId },
+      select: { storeLatitude: true, storeLongitude: true, address: true },
+    }),
+    prisma.customer.findUnique({
+      where: { merchantId_waId: { merchantId, waId } },
+      select: {
+        lastLatitude: true,
+        lastLongitude: true,
+        lastLocationLabel: true,
+        lastLocationAt: true,
+      },
+    }),
+  ]);
+  if (merchant?.storeLatitude == null || merchant?.storeLongitude == null) {
+    return null;
+  }
+  const pin = recentPin(customer);
+  if (!pin) return { pin: null, quote: null, address: merchant.address };
+  const quote = await quoteGiglDelivery({
+    sender: {
+      latitude: merchant.storeLatitude,
+      longitude: merchant.storeLongitude,
+      address: merchant.address,
+    },
+    receiver: { latitude: pin.latitude, longitude: pin.longitude, address: pin.label },
+    valueKobo,
+  });
+  return { pin, quote, address: merchant.address };
+}
+
 async function buildDeliveryScreen(
   merchantId: string,
   waId: string,
-  error?: string
+  error?: string,
+  valueKobo = 0,
+  note?: string
 ): Promise<FlowScreenResponse> {
-  const [zones, distance] = await Promise.all([
+  const [zones, distance, gigl] = await Promise.all([
     prisma.deliveryZone.findMany({
       where: { merchantId, active: true },
       orderBy: { feeKobo: "asc" },
       select: { id: true, name: true, feeKobo: true },
     }),
     distanceOption(merchantId, waId),
+    giglOption(merchantId, waId, valueKobo),
   ]);
   const distanceRows: Row[] =
     distance.enabled && distance.quote?.ok
       ? [
           {
             id: DISTANCE_ZONE_ID,
-            title: "📍 My shared location",
-            description: `${distance.quote.km.toFixed(1)} km · ${formatNaira(distance.quote.feeKobo)} delivery`,
+            title: "📍 My location",
+            description: `${distance.pin.label ? `${distance.pin.label.slice(0, 120)} · ` : ""}${distance.quote.km.toFixed(1)} km · ${formatNaira(distance.quote.feeKobo)} delivery`,
+          },
+        ]
+      : [];
+  const giglRows: Row[] = gigl?.quote
+    ? [
+        {
+          id: GIGL_ZONE_ID,
+          title: "🚚 GIG Logistics courier",
+          description: `${formatNaira(gigl.quote.feeKobo)} delivery`,
+        },
+      ]
+    : [];
+  const typedRows: Row[] =
+    addressLookupConfigured() && (distance.enabled || gigl)
+      ? [
+          {
+            id: TYPED_PLACE_ID,
+            title: "✏️ Another address",
+            description: "Type it below and tap Continue to see the fee",
           },
         ]
       : [];
   const rows: Row[] = [
     ...distanceRows,
+    ...giglRows,
+    ...typedRows,
     ...zones.map((zone) => ({
       id: zone.id,
       title: title30(zone.name),
@@ -490,11 +560,22 @@ async function buildDeliveryScreen(
       : !distance.pin
         ? "Tip: send your location in the chat first to get an exact delivery fee."
         : undefined;
+  // Courier is possible (store has coordinates) but we have no pin to quote
+  // against — a Flow can't collect a location, so nudge the customer to share
+  // one in the chat. `gigl` is null when GIGL is off or the store has no coords.
+  const giglHint =
+    gigl && !gigl.quote
+      ? gigl.pin
+        ? "The courier isn't available for your location. Choose another option."
+        : "To use the courier, send your location in the chat, then open this form again."
+      : undefined;
   const message =
     error ??
+    (note && (distanceRows.length || giglRows.length) ? note : undefined) ??
     (rows.length
-      ? hint
-      : "This store hasn't set delivery or pickup areas yet. Please message the store to order.");
+      ? (hint ?? giglHint)
+      : (giglHint ??
+        "This store hasn't set delivery or pickup areas yet. Please message the store to order."));
   return {
     screen: "DELIVERY",
     data: {
@@ -816,7 +897,7 @@ async function handleShop(
       }
       const nextState = { ...state, items, subtotalKobo: cartSubtotalKobo(items) };
       await updateFlowSession(session.id, { state: nextState, currentScreen: "DELIVERY" });
-      return buildDeliveryScreen(merchantId, session.waId);
+      return buildDeliveryScreen(merchantId, session.waId, undefined, cartSubtotalKobo(items));
     }
     // Continue shopping (default) — back to the catalogue view.
     const back: FlowOrderState = { ...state, shopMode: "catalogue", selectedProductId: undefined };
@@ -941,13 +1022,74 @@ async function handleDelivery(
     );
   }
   const choice = str(payload, "delivery_zone");
+  const valueKobo = cartSubtotalKobo(state.items);
+
+  if (choice === TYPED_PLACE_ID) {
+    const typed = str(payload, "address").trim();
+    const place = await findPlace(typed);
+    if (!place) {
+      return buildDeliveryScreen(
+        state.merchantId,
+        session.waId,
+        typed
+          ? "I couldn't find that address. Add the street and area, or send your location in the chat."
+          : "Type the delivery address below.",
+        valueKobo
+      );
+    }
+    await saveCustomerPlace(state.merchantId, session.waId, place);
+    return buildDeliveryScreen(
+      state.merchantId,
+      session.waId,
+      undefined,
+      valueKobo,
+      `Found: ${place.label}. Choose how to deliver.`
+    );
+  }
+
+  if (choice === GIGL_ZONE_ID) {
+    const gigl = await giglOption(state.merchantId, session.waId, valueKobo);
+    if (!gigl?.quote || !gigl.pin) {
+      return buildDeliveryScreen(
+        state.merchantId,
+        session.waId,
+        "The courier isn't available for your location. Choose another option.",
+        valueKobo
+      );
+    }
+    const address = str(payload, "address").trim() || gigl.pin.label || "";
+    if (address.length < 5) {
+      return buildDeliveryScreen(
+        state.merchantId,
+        session.waId,
+        "Add your house number, street and a landmark.",
+        valueKobo
+      );
+    }
+    const nextState: FlowOrderState = {
+      ...state,
+      deliveryZoneId: GIGL_ZONE_ID,
+      deliveryZoneName: GIGL_ZONE_LABEL,
+      deliveryLatitude: gigl.pin.latitude,
+      deliveryLongitude: gigl.pin.longitude,
+      deliveryDistanceKm: null,
+      address,
+      subtotalKobo: valueKobo,
+      deliveryFeeKobo: gigl.quote.feeKobo,
+      totalKobo: valueKobo + gigl.quote.feeKobo,
+    };
+    await updateFlowSession(session.id, { state: nextState, currentScreen: "REVIEW" });
+    return buildReviewScreen(nextState, flowToken);
+  }
+
   if (choice === DISTANCE_ZONE_ID) {
     const distance = await distanceOption(state.merchantId, session.waId);
     if (!distance.enabled || !distance.pin || !distance.quote?.ok) {
       return buildDeliveryScreen(
         state.merchantId,
         session.waId,
-        "Please choose an area instead."
+        "Please choose an area instead.",
+        valueKobo
       );
     }
     const address = str(payload, "address").trim() || distance.pin.label || "";
@@ -955,7 +1097,8 @@ async function handleDelivery(
       return buildDeliveryScreen(
         state.merchantId,
         session.waId,
-        "Add your house number, street and a landmark."
+        "Add your house number, street and a landmark.",
+        valueKobo
       );
     }
     const subtotalKobo = cartSubtotalKobo(state.items);
@@ -984,7 +1127,7 @@ async function handleDelivery(
     select: { id: true, name: true, feeKobo: true },
   });
   if (!zone) {
-    return buildDeliveryScreen(state.merchantId, session.waId, "Choose a delivery area.");
+    return buildDeliveryScreen(state.merchantId, session.waId, "Choose a delivery area.", valueKobo);
   }
   const isPickup = isPickupZone(zone.name);
   const address = str(payload, "address").trim();
@@ -992,11 +1135,12 @@ async function handleDelivery(
     return buildDeliveryScreen(
       state.merchantId,
       session.waId,
-      "Enter the delivery address (house number, street, landmark)."
+      "Enter the delivery address (house number, street, landmark).",
+      valueKobo
     );
   }
 
-  const subtotalKobo = cartSubtotalKobo(state.items);
+  const subtotalKobo = valueKobo;
   const totalKobo = subtotalKobo + zone.feeKobo;
   const nextState: FlowOrderState = {
     ...state,

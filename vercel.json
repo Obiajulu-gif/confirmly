@@ -5,6 +5,12 @@
   "env": {
     "APP_URL": "https://www.confirmliy.com"
   },
+  "functions": {
+    "app/api/whatsapp/process/route.ts": { "maxDuration": 60 },
+    "app/api/payments/reconcile/route.ts": { "maxDuration": 60 },
+    "app/api/product-images/prewarm/route.ts": { "maxDuration": 60 },
+    "app/api/conversations/nudge/route.ts": { "maxDuration": 60 }
+  },
   "crons": [
     {
       "path": "/api/product-images/prewarm",

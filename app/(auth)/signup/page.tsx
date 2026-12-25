@@ -1,8 +1,9 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { getSession } from "@/lib/auth";
+import { getSession, googleAuthConfigured } from "@/lib/auth";
 import { AuthShell } from "../auth-shell";
 import { SignupForm } from "./signup-form";
+import { GoogleButton } from "../google-button";
 
 export const metadata = { title: "Create account" };
 
@@ -27,6 +28,7 @@ export default async function SignupPage() {
       }
     >
       <SignupForm />
+      {googleAuthConfigured() && <GoogleButton />}
     </AuthShell>
   );
 }

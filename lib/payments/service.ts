@@ -549,6 +549,9 @@ export async function applyVerifiedTransaction(
         reason: err instanceof Error ? err.message : "unknown",
       });
     });
+    // Book the GIGL courier when the customer chose it at checkout.
+    const { maybeAutoBookShipment } = await import("@/lib/gigl/service");
+    await maybeAutoBookShipment(result.orderId).catch(() => {});
   }
   return result;
 }

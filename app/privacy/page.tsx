@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPage() {
   return (
-    <LegalPage title="Privacy Policy" lastUpdated="12 December 2026">
+    <LegalPage title="Privacy Policy" lastUpdated="25 December 2026">
       <LegalSection id="who-we-are" title="Who we are">
         <p>
           Confirmly is run by Confirmly Limited in Nigeria. We help
@@ -132,6 +132,10 @@ export default function PrivacyPage() {
           <li>
             <strong>Hosting, storage and email companies</strong>, including
             Vercel and Resend, who run parts of our service.
+          </li>
+          <li>
+            <strong>Google</strong>, whose map service finds an address you
+            type so we can work out the delivery fee.
           </li>
           <li>
             <strong>Delivery companies</strong>, if your order is sent

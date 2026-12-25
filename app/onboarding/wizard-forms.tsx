@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useState, type FormEvent } from "react";
 import { Landmark, ShieldCheck, TriangleAlert } from "lucide-react";
+import { StoreLocationField } from "@/components/store-location-field";
 import { Button, Input } from "@/components/ui";
 import {
   confirmAccountAction,
@@ -57,6 +58,7 @@ export function BusinessForm({ email }: { email: string }) {
         <Input id="stateRegion" name="stateRegion" label="State" placeholder="Lagos" />
         <Input id="country" name="country" label="Country" defaultValue="Nigeria" />
       </div>
+      <StoreLocationField label="Store location, for deliveries (optional)" />
       <p className="text-xs text-ink-500">
         Prices are in naira. Your store code comes from the business name.
       </p>

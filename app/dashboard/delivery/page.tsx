@@ -7,6 +7,7 @@ import { Badge, Card, EmptyState } from "@/components/ui";
 import { toggleZoneActiveAction, updateZoneFeeAction } from "../products/actions";
 import { DistanceDeliveryForm } from "../products/distance-delivery-form";
 import { ZoneForm } from "../products/product-forms";
+import { StoreLocationForm } from "./store-location-form";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Delivery" };
@@ -21,6 +22,8 @@ export default async function DeliveryPage() {
       select: {
         storeLatitude: true,
         storeLongitude: true,
+        address: true,
+        phoneNumber: true,
         deliveryBaseFeeKobo: true,
         deliveryPerKmKobo: true,
         deliveryMaxKm: true,
@@ -37,14 +40,24 @@ export default async function DeliveryPage() {
       <h1 className="text-2xl font-bold tracking-tight text-ink-900">Products</h1>
       <SectionTabs label="Products" tabs={PRODUCT_TABS} />
 
+      <Card title="Store location">
+        <p className="mb-4 text-sm text-ink-500">Where riders pick up your orders.</p>
+        <StoreLocationForm
+          key={ctx.branchId}
+          latitude={merchant?.storeLatitude ?? null}
+          longitude={merchant?.storeLongitude ?? null}
+          address={merchant?.address ?? null}
+          phone={merchant?.phoneNumber ?? null}
+        />
+      </Card>
+
       <Card title="Delivery by distance">
         <p className="mb-4 text-sm text-ink-500">
-          Customers share their location and the fee is worked out from your store.
+          Customers send their location and the fee is worked out from your store.
         </p>
         <DistanceDeliveryForm
           current={{
-            latitude: merchant?.storeLatitude ?? null,
-            longitude: merchant?.storeLongitude ?? null,
+            hasLocation: merchant?.storeLatitude != null && merchant.storeLongitude != null,
             baseFeeNaira: merchant?.deliveryBaseFeeKobo != null ? merchant.deliveryBaseFeeKobo / 100 : null,
             perKmNaira: merchant?.deliveryPerKmKobo != null ? merchant.deliveryPerKmKobo / 100 : null,
             maxKm: merchant?.deliveryMaxKm ?? null,

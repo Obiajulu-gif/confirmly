@@ -7,7 +7,6 @@ import { prisma } from "@/lib/db";
 import { defer } from "@/lib/defer";
 import { prewarmProductImages } from "@/lib/ai/product-image-prewarm";
 import { nairaAmountToKobo } from "@/lib/money";
-import { parseCoordinates } from "@/lib/orders/distance-delivery";
 
 const productSchema = z.object({
   name: z.string().trim().min(1).max(120),
@@ -328,7 +327,6 @@ export interface DistanceDeliveryState {
 }
 
 const distanceSchema = z.object({
-  location: z.string().trim().max(500),
   baseFeeNaira: z.coerce.number().min(0).max(1_000_000),
   perKmNaira: z.coerce.number().min(0).max(100_000),
   maxKm: z.union([z.literal(""), z.coerce.number().min(0.5).max(500)]),
@@ -353,7 +351,6 @@ export async function saveDistanceDeliveryAction(
   }
 
   const parsed = distanceSchema.safeParse({
-    location: formData.get("location") ?? "",
     baseFeeNaira: formData.get("baseFeeNaira") ?? "",
     perKmNaira: formData.get("perKmNaira") ?? "",
     maxKm: formData.get("maxKm") ?? "",
@@ -361,18 +358,16 @@ export async function saveDistanceDeliveryAction(
   if (!parsed.success) {
     return { error: "Enter a base fee, a per-km rate and (optionally) a maximum distance.", ok: false };
   }
-  const point = parseCoordinates(parsed.data.location);
-  if (!point) {
-    return {
-      error: "Set the store location: use your current location, or paste coordinates like 6.5244, 3.3792 or a Google Maps link.",
-      ok: false,
-    };
+  const store = await prisma.merchant.findUnique({
+    where: { id: session.branchId },
+    select: { storeLatitude: true, storeLongitude: true },
+  });
+  if (store?.storeLatitude == null || store.storeLongitude == null) {
+    return { error: "Save your store location first.", ok: false };
   }
   await prisma.merchant.update({
     where: { id: session.branchId },
     data: {
-      storeLatitude: point.latitude,
-      storeLongitude: point.longitude,
       deliveryBaseFeeKobo: nairaAmountToKobo(parsed.data.baseFeeNaira),
       deliveryPerKmKobo: nairaAmountToKobo(parsed.data.perKmNaira),
       deliveryMaxKm: parsed.data.maxKm === "" ? null : parsed.data.maxKm,

@@ -10,7 +10,7 @@ describe("renderTextPath", () => {
   const { bold, semiBold } = getReceiptFonts();
   const cases = [
     "Mama Nkechi's Premium",
-    "confirmliy.com · 07044860938 · confirmlylimited@gmail.com",
+    "confirmliy.com · 07044860938 · support@confirmliy.com",
     "Office fifty fluffy",
     "Opens our store in WhatsApp —",
   ];

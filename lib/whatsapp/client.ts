@@ -1,14 +1,35 @@
 import "server-only";
 import { env, requireEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
+import { currentWaCreds } from "@/lib/whatsapp/context";
 
 /**
  * Thin WhatsApp Cloud API client. Server-side only.
  * Retries transient 429/5xx failures with capped exponential backoff.
+ *
+ * Multi-tenant: when a per-business sender is bound via runWithWaCreds(...)
+ * (see context.ts), sends go out on that business's own number. With nothing
+ * bound, the shared Confirmly number from env is used.
  */
 
 const MAX_RETRIES = 3;
 const BASE_DELAY_MS = 600;
+
+/** Active sender: the request-scoped business number, else the shared env one. */
+function activeCreds(): { phoneNumberId: string; accessToken: string } {
+  const bound = currentWaCreds();
+  if (bound) {
+    return {
+      phoneNumberId: bound.phoneNumberId,
+      accessToken: bound.accessToken,
+    };
+  }
+  const e = requireEnv("WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID");
+  return {
+    phoneNumberId: e.WHATSAPP_PHONE_NUMBER_ID,
+    accessToken: e.WHATSAPP_ACCESS_TOKEN,
+  };
+}
 
 export class WhatsAppSendError extends Error {
   constructor(
@@ -25,9 +46,9 @@ export interface SendResult {
   providerMessageId: string;
 }
 
-function graphUrl(): string {
-  const e = requireEnv("WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID");
-  return `https://graph.facebook.com/${e.WHATSAPP_GRAPH_VERSION}/${e.WHATSAPP_PHONE_NUMBER_ID}/messages`;
+function graphUrl(phoneNumberId: string): string {
+  const version = env().WHATSAPP_GRAPH_VERSION;
+  return `https://graph.facebook.com/${version}/${phoneNumberId}/messages`;
 }
 
 /**
@@ -35,15 +56,21 @@ function graphUrl(): string {
  * `WHATSAPP_PHONE_NUMBER_ID` is an API resource id, not a telephone number.
  */
 export async function resolveWhatsAppPublicNumber(): Promise<string | null> {
+  // A bound business number wins (its own wa.me link).
+  const bound = currentWaCreds();
+  if (bound?.displayNumber) {
+    const digits = bound.displayNumber.replace(/\D/g, "");
+    if (digits.length >= 7) return digits;
+  }
   const configured = (env().WHATSAPP_PUBLIC_NUMBER ?? "").replace(/\D/g, "");
   if (configured.length >= 7) return configured;
 
   try {
-    const e = requireEnv("WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID");
+    const creds = activeCreds();
     const response = await fetch(
-      `https://graph.facebook.com/${e.WHATSAPP_GRAPH_VERSION}/${e.WHATSAPP_PHONE_NUMBER_ID}?fields=display_phone_number`,
+      `https://graph.facebook.com/${env().WHATSAPP_GRAPH_VERSION}/${creds.phoneNumberId}?fields=display_phone_number`,
       {
-        headers: { Authorization: `Bearer ${e.WHATSAPP_ACCESS_TOKEN}` },
+        headers: { Authorization: `Bearer ${creds.accessToken}` },
         signal: AbortSignal.timeout(8_000),
         cache: "no-store",
       }
@@ -66,7 +93,8 @@ export async function resolveWhatsAppPublicNumber(): Promise<string | null> {
 }
 
 async function post(body: Record<string, unknown>): Promise<SendResult> {
-  const e = requireEnv("WHATSAPP_ACCESS_TOKEN", "WHATSAPP_PHONE_NUMBER_ID");
+  const creds = activeCreds();
+  const url = graphUrl(creds.phoneNumberId);
   let lastError: WhatsAppSendError | null = null;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
@@ -76,10 +104,10 @@ async function post(body: Record<string, unknown>): Promise<SendResult> {
     }
     let response: Response;
     try {
-      response = await fetch(graphUrl(), {
+      response = await fetch(url, {
         method: "POST",
         headers: {
-          Authorization: `Bearer ${e.WHATSAPP_ACCESS_TOKEN}`,
+          Authorization: `Bearer ${creds.accessToken}`,
           "Content-Type": "application/json",
         },
         body: JSON.stringify({

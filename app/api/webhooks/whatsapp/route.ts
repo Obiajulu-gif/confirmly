@@ -10,9 +10,9 @@ import {
   sanitizeInboundPayload,
   waWebhookSchema,
 } from "@/lib/whatsapp/types";
-import { preprocessCommerceMessage } from "@/lib/whatsapp/commerce-menu";
-import { processInboundMessage } from "@/lib/orders/engine";
-import { sendTypingIndicator } from "@/lib/whatsapp/client";
+import { resolveWaCredsByPhoneNumberId } from "@/lib/whatsapp/credentials";
+import { runWebhookProcessing } from "@/lib/whatsapp/process-event";
+import { enqueueToWorker } from "@/lib/queue";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,12 +69,16 @@ export async function POST(request: NextRequest) {
 
   const webhook = parseWebhookPayload(parsed.data);
 
+  // Multi-tenant routing: a business on its own number is matched by
+  // phone_number_id; otherwise the shared Confirmly number handles it (store
+  // codes). A number we don't recognise at all is ignored.
+  const bizCreds = await resolveWaCredsByPhoneNumberId(webhook.phoneNumberId);
   const configuredPhoneId = env().WHATSAPP_PHONE_NUMBER_ID;
-  if (
-    webhook.phoneNumberId &&
-    configuredPhoneId &&
-    webhook.phoneNumberId !== configuredPhoneId
-  ) {
+  const isSharedNumber =
+    !webhook.phoneNumberId ||
+    !configuredPhoneId ||
+    webhook.phoneNumberId === configuredPhoneId;
+  if (!bizCreds && !isSharedNumber) {
     logger.warn("whatsapp webhook for unknown phone_number_id ignored");
     return NextResponse.json({ received: true });
   }
@@ -104,75 +108,17 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  defer(async () => {
-    for (const message of webhook.messages) {
-      if (!newMessageIds.has(message.providerMessageId)) continue;
-      try {
-        // Show a "typing…" indicator so the chat feels alive before we reply.
-        await sendTypingIndicator(message.providerMessageId).catch(() => {});
-        const menuResult = await preprocessCommerceMessage(message);
-        if (!menuResult.handled) {
-          await processInboundMessage(menuResult.forwardedMessage ?? message);
-        }
-        await prisma.webhookEvent.updateMany({
-          where: {
-            providerEventKey: webhookEventKey("wa", [
-              "msg",
-              message.providerMessageId,
-            ]),
-          },
-          data: {
-            state: "PROCESSED",
-            processedAt: new Date(),
-            attempts: { increment: 1 },
-          },
-        });
-      } catch (err) {
-        logger.error("inbound processing failed", {
-          providerMessageId: message.providerMessageId,
-          reason: err instanceof Error ? err.message : "unknown",
-        });
-        await prisma.webhookEvent.updateMany({
-          where: {
-            providerEventKey: webhookEventKey("wa", [
-              "msg",
-              message.providerMessageId,
-            ]),
-          },
-          data: {
-            state: "FAILED",
-            attempts: { increment: 1 },
-            errorSummary:
-              err instanceof Error ? err.message.slice(0, 300) : "unknown",
-          },
-        });
-      }
-    }
-
-    for (const status of webhook.statuses) {
-      try {
-        await prisma.whatsAppMessage.updateMany({
-          where: { providerMessageId: status.providerMessageId },
-          data: {
-            status:
-              status.status === "sent"
-                ? "SENT"
-                : status.status === "delivered"
-                  ? "DELIVERED"
-                  : status.status === "read"
-                    ? "READ"
-                    : status.status === "failed"
-                      ? "FAILED"
-                      : "QUEUED",
-          },
-        });
-      } catch (err) {
-        logger.warn("status update failed", {
-          reason: err instanceof Error ? err.message : "unknown",
-        });
-      }
-    }
-  });
+  // Prefer the durable queue when configured; otherwise process inline after
+  // the response (defer). The queued worker re-derives which messages are
+  // unprocessed from the DB, so both paths are idempotent against retries.
+  const queued =
+    newMessageIds.size > 0 &&
+    (await enqueueToWorker("/api/whatsapp/process", rawBody));
+  if (!queued) {
+    defer(() =>
+      runWebhookProcessing(webhook, bizCreds, (id) => newMessageIds.has(id))
+    );
+  }
 
   return NextResponse.json({ received: true });
 }

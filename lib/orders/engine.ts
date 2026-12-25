@@ -24,6 +24,9 @@ import {
   recentPin,
 } from "@/lib/orders/distance-delivery";
 import { sendToCustomer } from "@/lib/orders/outbound";
+import { addressLookupConfigured, findPlace, saveCustomerPlace } from "@/lib/geo";
+import { GIGL_ZONE_ID, GIGL_ZONE_LABEL } from "@/lib/gigl/map";
+import { courierAvailable, quoteCourierForCustomer } from "@/lib/gigl/service";
 import {
   buildOrderSummaryText,
   buildPaymentLinkText,
@@ -568,6 +571,31 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
     return;
   }
 
+  // The customer is typing where to deliver, to be priced from the map.
+  if (ctx.conversation.pendingQuestion === "order:place") {
+    const place = await findPlace(trimmed);
+    if (!place) {
+      await reply(
+        ctx,
+        "I couldn't find that address. Send it again with the street and area, or tap 📎 then Location."
+      );
+      return;
+    }
+    await saveCustomerPlace(ctx.merchantId, ctx.customer.waId, place);
+    const draft = parseDraft(ctx.conversation.draft);
+    draft.deliveryMethod = "DELIVERY";
+    draft.deliveryArea = null;
+    draft.deliveryZoneId = null;
+    draft.deliveryAddress = trimmed.slice(0, 200);
+    const products = await activeProducts(ctx.merchantId);
+    const zones = await prisma.deliveryZone.findMany({
+      where: { merchantId: ctx.merchantId, active: true },
+    });
+    await setConversation(ctx, { pendingQuestion: null, draft });
+    await recalcAndRespond(ctx, draft, products, zones);
+    return;
+  }
+
   // Mid-order detail capture (delivery address, then name if still missing).
   if (ctx.conversation.pendingQuestion === "order:address") {
     if (trimmed.length >= 3) {
@@ -1053,7 +1081,7 @@ async function recalcAndRespond(
     draft.deliveryZoneId = pickup?.id ?? null;
     draft.deliveryZoneName = "Pickup";
     draft.deliveryFeeKobo = pickup?.feeKobo ?? 0;
-  } else if (draft.deliveryArea && draft.deliveryZoneId !== DISTANCE_ZONE_ID) {
+  } else if (draft.deliveryArea && !isPinZone(draft.deliveryZoneId)) {
     const zoneResult = matchAgainst(draft.deliveryArea, zones, (z) => [
       z.name,
       ...z.aliases,
@@ -1157,12 +1185,47 @@ async function recalcAndRespond(
 
   if (draft.deliveryMethod === "DELIVERY" && !draft.deliveryZoneId) {
     const hasPickup = zones.some((z) => z.name.toLowerCase() === "pickup");
-    const byDistance = await distancePricingEnabled(ctx.merchantId);
+    const [byDistance, byCourier] = await Promise.all([
+      distancePricingEnabled(ctx.merchantId),
+      courierAvailable(ctx.merchantId),
+    ]);
+    const [distancePrice, courierPrice] = await Promise.all([
+      byDistance ? priceDistanceForCustomer(ctx) : null,
+      byCourier
+        ? quoteCourierForCustomer(ctx.merchantId, ctx.customer.id, draftValueKobo(draft))
+        : null,
+    ]);
+    const placeRows = [
+      ...(distancePrice?.ok
+        ? [
+            {
+              id: `zone:${DISTANCE_ZONE_ID}`,
+              title: "📍 My location",
+              description: `${formatNaira(distancePrice.feeKobo)} · ${distancePrice.km.toFixed(1)} km`,
+            },
+          ]
+        : []),
+      ...(courierPrice
+        ? [
+            {
+              id: `zone:${GIGL_ZONE_ID}`,
+              title: "🚚 GIG Logistics",
+              description: formatNaira(courierPrice.feeKobo),
+            },
+          ]
+        : []),
+      ...(byDistance || byCourier
+        ? [{ id: "loc:request", title: "📍 Send a location", description: "Yours, or any place on the map" }]
+        : []),
+      ...((byDistance || byCourier) && addressLookupConfigured()
+        ? [{ id: "loc:type", title: "✏️ Type an address", description: "We'll work out the fee" }]
+        : []),
+    ];
     // Leave room (10-row list cap) for a Pickup escape and a human escape so a
     // customer in an unserved area is never trapped re-guessing area names.
     const zoneRows = zones
       .filter((z) => z.name.toLowerCase() !== "pickup")
-      .slice(0, (hasPickup ? 8 : 9) - (byDistance ? 1 : 0))
+      .slice(0, (hasPickup ? 8 : 9) - placeRows.length)
       .map((z) => ({
         id: `zone:${z.id}`,
         title: z.name.slice(0, 24),
@@ -1182,12 +1245,10 @@ async function recalcAndRespond(
       kind: "list",
       text: draft.deliveryArea
         ? `I don't deliver to "${draft.deliveryArea}" yet. Choose another area, or ask the store.`
-        : "Which area should we deliver to?",
+        : "Where should we deliver?",
       listButtonLabel: "Choose area",
       rows: [
-        ...(byDistance
-          ? [{ id: "loc:request", title: "📍 Share my location", description: "Fee based on distance" }]
-          : []),
+        ...placeRows,
         ...zoneRows,
         ...escapeRows,
       ].slice(0, 10),
@@ -1209,7 +1270,7 @@ async function recalcAndRespond(
     });
     await reply(
       ctx,
-      draft.deliveryZoneId === DISTANCE_ZONE_ID
+      isPinZone(draft.deliveryZoneId)
         ? "📍 Got it. Now send the address: house number, street and a landmark."
         : `📍 What's your address in *${draft.deliveryZoneName}*? Send the house number, street and a landmark.`
     );
@@ -1372,6 +1433,10 @@ async function handleInteractiveReply(
   const zones = await prisma.deliveryZone.findMany({
     where: { merchantId: ctx.merchantId, active: true },
   });
+  // Tapping any option means they are no longer typing an address.
+  if (ctx.conversation.pendingQuestion === "order:place") {
+    await setConversation(ctx, { pendingQuestion: null });
+  }
 
   if (interactiveId === "confirm_order") {
     await confirmDraftOrder(ctx, draft);
@@ -1391,8 +1456,13 @@ async function handleInteractiveReply(
       customer: ctx.customer,
       conversationId: ctx.conversation.id,
       kind: "location_request",
-      text: "Tap *Send location* and choose where to deliver. The fee depends on distance.",
+      text: "Tap *Send location*. You can send where you are or choose any place on the map.",
     });
+    return;
+  }
+  if (interactiveId === "loc:type") {
+    await setConversation(ctx, { pendingQuestion: "order:place", draft });
+    await reply(ctx, "Send the full address: house number, street and area.");
     return;
   }
   if (interactiveId === "talk_merchant") {
@@ -1449,6 +1519,24 @@ async function handleInteractiveReply(
       draft.deliveryZoneId = DISTANCE_ZONE_ID;
       draft.deliveryZoneName = distanceZoneLabel(priced.km);
       draft.deliveryFeeKobo = priced.feeKobo;
+      await recalcAndRespond(ctx, draft, products, zones);
+      return;
+    }
+    if (zoneId === GIGL_ZONE_ID) {
+      const courier = await quoteCourierForCustomer(
+        ctx.merchantId,
+        ctx.customer.id,
+        draftValueKobo(draft)
+      );
+      if (!courier) {
+        await reply(ctx, COURIER_UNAVAILABLE);
+        return;
+      }
+      draft.deliveryMethod = "DELIVERY";
+      draft.deliveryArea = null;
+      draft.deliveryZoneId = GIGL_ZONE_ID;
+      draft.deliveryZoneName = GIGL_ZONE_LABEL;
+      draft.deliveryFeeKobo = courier.feeKobo;
       await recalcAndRespond(ctx, draft, products, zones);
       return;
     }
@@ -1534,6 +1622,18 @@ const DISTANCE_PRICING_SELECT = {
   deliveryMaxKm: true,
 } as const;
 
+const COURIER_UNAVAILABLE =
+  "The courier can't deliver there right now. Send another location, or choose an area.";
+
+/** Deliveries priced to a point on the map instead of a named area. */
+function isPinZone(zoneId: string | null | undefined): boolean {
+  return zoneId === DISTANCE_ZONE_ID || zoneId === GIGL_ZONE_ID;
+}
+
+function draftValueKobo(draft: Draft): number {
+  return draft.items.reduce((sum, i) => sum + (i.unitPriceKobo ?? 0) * i.quantity, 0);
+}
+
 async function distancePricingEnabled(merchantId: string): Promise<boolean> {
   const pricing = await prisma.merchant.findUnique({
     where: { id: merchantId },
@@ -1602,7 +1702,7 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
     include: { variants: true },
   });
   const zone =
-    draft.deliveryZoneId && draft.deliveryZoneId !== DISTANCE_ZONE_ID
+    draft.deliveryZoneId && !isPinZone(draft.deliveryZoneId)
       ? await prisma.deliveryZone.findFirst({
           where: { id: draft.deliveryZoneId, merchantId: ctx.merchantId },
         })
@@ -1619,6 +1719,36 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
       return;
     }
     distance = priced;
+  }
+  let courier: { feeKobo: number; latitude: number; longitude: number } | null = null;
+  if (draft.deliveryMethod === "DELIVERY" && draft.deliveryZoneId === GIGL_ZONE_ID) {
+    courier = await quoteCourierForCustomer(
+      ctx.merchantId,
+      ctx.customer.id,
+      draftValueKobo(draft)
+    );
+    if (!courier) {
+      draft.deliveryZoneId = null;
+      draft.deliveryZoneName = null;
+      draft.deliveryFeeKobo = null;
+      await setConversation(ctx, { state: "COLLECTING_ORDER", draft });
+      await reply(ctx, COURIER_UNAVAILABLE);
+      return;
+    }
+    if (courier.feeKobo !== draft.deliveryFeeKobo) {
+      // The courier's price moved since the summary: show the new total first.
+      draft.deliveryFeeKobo = courier.feeKobo;
+      await reply(ctx, "The delivery fee has changed. Please check the new total.");
+      await recalcAndRespond(
+        ctx,
+        draft,
+        await activeProducts(ctx.merchantId),
+        await prisma.deliveryZone.findMany({
+          where: { merchantId: ctx.merchantId, active: true },
+        })
+      );
+      return;
+    }
   }
 
   const lines: Array<{
@@ -1665,11 +1795,8 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
     return;
   }
 
-  const deliveryFeeKobo = distance
-    ? distance.feeKobo
-    : draft.deliveryMethod === "PICKUP"
-      ? (zone?.feeKobo ?? 0)
-      : (zone?.feeKobo ?? 0);
+  const spot = distance ?? courier;
+  const deliveryFeeKobo = spot ? spot.feeKobo : (zone?.feeKobo ?? 0);
   const totals = calculateOrderTotal({
     items: lines.map((l) => ({
       unitPriceKobo: l.unitPriceKobo,
@@ -1692,8 +1819,8 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
       deliveryMethod: draft.deliveryMethod,
       deliveryAddress: draft.deliveryAddress,
       deliveryZone: distance ? distanceZoneLabel(distance.km) : draft.deliveryZoneName,
-      deliveryLatitude: distance?.latitude ?? null,
-      deliveryLongitude: distance?.longitude ?? null,
+      deliveryLatitude: spot?.latitude ?? null,
+      deliveryLongitude: spot?.longitude ?? null,
       deliveryDistanceKm: distance?.km ?? null,
       notes: draft.notes,
       confirmedAt: new Date(),
@@ -1723,7 +1850,7 @@ async function confirmDraftOrder(ctx: EngineContext, draft: Draft): Promise<void
   if (
     draft.deliveryMethod === "DELIVERY" &&
     draft.deliveryZoneName &&
-    draft.deliveryZoneId !== DISTANCE_ZONE_ID
+    !isPinZone(draft.deliveryZoneId)
   ) {
     const zoneName = draft.deliveryZoneName;
     const address = draft.deliveryAddress?.trim();
