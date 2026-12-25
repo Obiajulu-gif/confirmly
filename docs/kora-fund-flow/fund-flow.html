@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>Confirmly fund flow on Kora</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{width:1600px;height:990px;background:#fff;font-family:"Segoe UI",Arial,sans-serif;color:#1d2330;padding:40px 48px}
+  h1{font-size:30px;font-weight:700}
+  .sub{font-size:16px;color:#5b6475;margin-top:6px}
+  .stage{position:relative;height:560px;margin-top:28px}
+  .node{position:absolute;width:250px;border-radius:14px;padding:18px 18px 16px;border:2px solid;background:#fff}
+  .node h3{font-size:18px;margin-bottom:8px}
+  .node p{font-size:14px;line-height:1.45;color:#3a4252}
+  .tag{display:inline-block;font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;padding:3px 8px;border-radius:20px;margin-bottom:10px}
+  .cust{left:0;top:150px;border-color:#2f6fde}.cust .tag{background:#e3edfd;color:#2f6fde}
+  .kora{left:410px;top:90px;width:420px;border-color:#0f8a5f;background:#f3fbf7}.kora .tag{background:#d5f1e4;color:#0f8a5f}
+  .merch{left:1000px;top:40px;border-color:#0f8a5f}.merch .tag{background:#d5f1e4;color:#0f8a5f}
+  .conf{left:1000px;top:330px;border-color:#7a5af5}.conf .tag{background:#ece7fe;color:#7a5af5}
+  .inner{margin-top:12px;border:1px solid #bfe3d1;border-radius:10px;background:#fff;padding:10px 12px;font-size:13.5px;line-height:1.5;color:#3a4252}
+  .inner b{color:#1d2330}
+  .num{display:inline-flex;align-items:center;justify-content:center;width:26px;height:26px;border-radius:50%;background:#1d2330;color:#fff;font-size:14px;font-weight:700;margin-right:8px;flex:none}
+  .lbl{position:absolute;font-size:13.5px;line-height:1.35;display:flex;align-items:flex-start;background:#fff;padding:2px 4px}
+  .lbl.money{color:#0b6b49;font-weight:600}
+  .lbl.info{color:#5b6475}
+  .stage svg{position:absolute;left:0;top:0;overflow:visible}
+  .bottom{display:flex;gap:22px;margin-top:6px}
+  .card{flex:1;border:1px solid #dde1e8;border-radius:12px;padding:16px 18px;background:#fafbfc}
+  .card h4{font-size:15px;margin-bottom:8px}
+  .card li{font-size:13.5px;line-height:1.5;color:#3a4252;margin-left:18px;margin-bottom:3px}
+  .legend{display:flex;gap:28px;font-size:14px;color:#3a4252;margin-top:18px;align-items:center}
+  .legend span{display:inline-flex;align-items:center;gap:8px}
+</style></head><body>
+<h1>How funds move through Kora on Confirmly</h1>
+<div class="sub">Confirmly is a WhatsApp ordering platform for small businesses. Customers pay through Kora; Kora sends each sale straight to the merchant's own bank account. Confirmly never holds merchant funds.</div>
+
+<div class="stage">
+  <svg width="1504" height="560">
+    <defs>
+      <marker id="g" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="13" refY="7" orient="auto"><path d="M0,0 L14,7 L0,14 z" fill="#0f8a5f"/></marker>
+      <marker id="p" markerUnits="userSpaceOnUse" markerWidth="14" markerHeight="14" refX="13" refY="7" orient="auto"><path d="M0,0 L14,7 L0,14 z" fill="#8a93a3"/></marker>
+    </defs>
+    <!-- customer -> kora (money) -->
+    <line x1="252" y1="262" x2="404" y2="262" stroke="#0f8a5f" stroke-width="4" marker-end="url(#g)"/>
+    <!-- kora -> merchant bank (money) -->
+    <path d="M832,170 L994,120" stroke="#0f8a5f" stroke-width="4" fill="none" marker-end="url(#g)"/>
+    <!-- kora -> confirmly webhook (info) -->
+    <path d="M832,380 L994,420" stroke="#8a93a3" stroke-width="2.5" stroke-dasharray="8 6" fill="none" marker-end="url(#p)"/>
+    <!-- confirmly -> customer receipt (info) -->
+    <path d="M1125,522 L1125,545 L125,545 L125,378" stroke="#8a93a3" stroke-width="2.5" stroke-dasharray="8 6" fill="none" marker-end="url(#p)"/>
+    <!-- confirmly -> kora create checkout (info) -->
+    <path d="M994,470 L620,470 L620,452" stroke="#8a93a3" stroke-width="2.5" stroke-dasharray="8 6" fill="none" marker-end="url(#p)"/>
+  </svg>
+
+  <div class="node cust">
+    <div class="tag">Customer</div>
+    <h3>Buyer on WhatsApp</h3>
+    <p>Orders from a merchant's store through Confirmly's WhatsApp assistant, then taps the Kora payment link.</p>
+  </div>
+
+  <div class="node kora">
+    <div class="tag">Kora</div>
+    <h3>Kora checkout &amp; Confirmly's Kora merchant account</h3>
+    <div class="inner"><b>Collect:</b> customer pays the order total plus Kora's collection fee by bank transfer, Pay with Bank or card.</div>
+    <div class="inner"><b>Deduct fee:</b> Kora keeps its collection fee (paid by the customer on top of the order).</div>
+    <div class="inner"><b>Split:</b> the checkout carries a <b>split configuration</b> sending the order amount to that merchant's verified split recipient (<b>KPY-SPA-…</b>). Each payment is tied to one merchant only.</div>
+  </div>
+
+  <div class="node merch">
+    <div class="tag">Merchant</div>
+    <h3>Merchant's own bank account</h3>
+    <p>Receives the order amount directly from Kora. Bank transfer and Pay with Bank settle instantly; card settles T+1.</p>
+  </div>
+
+  <div class="node conf">
+    <div class="tag">Confirmly (platform)</div>
+    <h3>Records only, no funds</h3>
+    <p>Creates the Kora checkout for the order, receives Kora's signed webhook, re-verifies the payment with Kora's API, marks the order paid and sends WhatsApp receipts to buyer and merchant.</p>
+  </div>
+
+  <div class="lbl money" style="left:262px;top:222px;width:140px"><span class="num">2</span>Pays order + Kora fee</div>
+  <div class="lbl money" style="left:846px;top:40px;width:150px"><span class="num">3</span>Order amount, settled by Kora</div>
+  <div class="lbl info" style="left:846px;top:432px;width:145px"><span class="num">4</span>Webhook: payment status</div>
+  <div class="lbl info" style="left:660px;top:478px;width:300px"><span class="num">1</span>Confirmly creates checkout with merchant's split</div>
+  <div class="lbl info" style="left:420px;top:518px;width:330px"><span class="num">5</span>Receipt and order confirmation on WhatsApp</div>
+</div>
+
+<div class="bottom">
+  <div class="card">
+    <h4>Before a merchant can take payments</h4>
+    <ul>
+      <li>Merchant enters bank details; the account name is confirmed by bank name enquiry.</li>
+      <li>A Confirmly admin adds the account as a Kora split recipient and records its KPY-SPA reference.</li>
+      <li>A small live test payment is confirmed in Kora before checkout is switched on. Until then checkout stays paused.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>Exceptions</h4>
+    <ul>
+      <li><b>Failed split payout:</b> funds stay in Confirmly's Kora balance; Confirmly re-checks the account and pays the merchant from Kora.</li>
+      <li><b>Refunds and chargebacks:</b> processed by Kora from Confirmly's Kora balance and recovered from the merchant under Confirmly's merchant terms.</li>
+    </ul>
+  </div>
+  <div class="card">
+    <h4>How Confirmly earns</h4>
+    <ul>
+      <li>Merchants pay Confirmly a subscription package, billed separately from customer payments.</li>
+      <li>No Confirmly cut is taken from customer payments, and merchant funds are never pooled in a Confirmly wallet.</li>
+    </ul>
+  </div>
+</div>
+
+<div class="legend">
+  <span><svg width="44" height="10"><line x1="0" y1="5" x2="44" y2="5" stroke="#0f8a5f" stroke-width="4"/></svg>Money</span>
+  <span><svg width="44" height="10"><line x1="0" y1="5" x2="44" y2="5" stroke="#8a93a3" stroke-width="2.5" stroke-dasharray="8 6"/></svg>Information only (no money)</span>
+  <span style="margin-left:auto;color:#8a93a3">Numbers show the order of events</span>
+</div>
+</body></html>
