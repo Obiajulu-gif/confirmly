@@ -3,6 +3,7 @@ import { prisma } from "@/lib/db";
 import { Card } from "@/components/ui";
 import { getBusinessSession } from "@/lib/authz/business-access";
 import { embeddedSignupConfigured } from "@/lib/whatsapp/embedded-signup";
+import { CONNECT_OPEN_TO_ALL } from "@/lib/whatsapp/signup-events";
 import { ConnectWhatsAppNumber } from "./connect-whatsapp";
 
 export const dynamic = "force-dynamic";
@@ -53,22 +54,30 @@ export default async function WhatsAppNumberPage() {
           <div className="space-y-3 text-sm text-ink-700">
             <p>
               You are on the shared Confirmly number. Customers reach your shop
-              by sending your store code. Connect your own WhatsApp number to
-              give customers a dedicated line.
+              by sending your store code.
             </p>
             {!canConnect && (
               <p className="text-ink-500">
                 Ask your business owner (Merchant role) to connect the number.
               </p>
             )}
-            {canConnect && !configured && (
+            {canConnect && !(configured && CONNECT_OPEN_TO_ALL) && (
               <p className="text-ink-500">
-                WhatsApp number connection is not available yet — it unlocks
-                once our Meta app review is approved.
+                Soon you can connect your own WhatsApp number here. Meta is
+                still reviewing Confirmly, so keep using your store code for
+                now.
               </p>
             )}
             {canConnect && configured && (
-              <ConnectWhatsAppNumber appId={appId} configId={configId} />
+              // Folded, not removed: Meta's reviewers need the button to test it.
+              <details open={CONNECT_OPEN_TO_ALL}>
+                <summary className="mb-3 cursor-pointer text-ink-500">
+                  {CONNECT_OPEN_TO_ALL
+                    ? "Use your own WhatsApp number"
+                    : "Meta reviewer or invited tester? Connect a number here"}
+                </summary>
+                <ConnectWhatsAppNumber appId={appId} configId={configId} />
+              </details>
             )}
           </div>
         )}

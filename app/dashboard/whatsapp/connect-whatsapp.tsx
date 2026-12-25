@@ -1,6 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  readSignupEvent,
+  signupFailure,
+  type SignupEvent,
+} from "@/lib/whatsapp/signup-events";
 
 /**
  * WhatsApp Embedded Signup launcher. Loads the Facebook JS SDK, runs the
@@ -35,7 +40,7 @@ export function ConnectWhatsAppNumber({
 }) {
   const [state, setState] = useState<State>("idle");
   const [message, setMessage] = useState<string>("");
-  const sessionInfo = useRef<{ phoneNumberId?: string; wabaId?: string }>({});
+  const lastEvent = useRef<SignupEvent | null>(null);
 
   // Load the Facebook SDK once.
   useEffect(() => {
@@ -60,21 +65,15 @@ export function ConnectWhatsAppNumber({
   // Capture phone_number_id + waba_id from the Embedded Signup postMessage.
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (!event.origin.endsWith("facebook.com")) return;
-      let data: unknown;
-      try {
-        data = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
-      } catch {
-        return;
-      }
-      const d = data as {
-        type?: string;
-        event?: string;
-        data?: { phone_number_id?: string; waba_id?: string };
+      const signup = readSignupEvent(event.origin, event.data);
+      if (!signup) return;
+      // A later event may omit the ids, so keep the ones already received.
+      const prev = lastEvent.current;
+      lastEvent.current = {
+        ...signup,
+        phoneNumberId: signup.phoneNumberId ?? prev?.phoneNumberId,
+        wabaId: signup.wabaId ?? prev?.wabaId,
       };
-      if (d.type !== "WA_EMBEDDED_SIGNUP") return;
-      if (d.data?.phone_number_id) sessionInfo.current.phoneNumberId = d.data.phone_number_id;
-      if (d.data?.waba_id) sessionInfo.current.wabaId = d.data.waba_id;
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
@@ -88,12 +87,15 @@ export function ConnectWhatsAppNumber({
     }
     setState("working");
     setMessage("");
+    lastEvent.current = null;
     const finish = async (resp: { authResponse?: { code?: string } }) => {
       const code = resp.authResponse?.code;
-      const { phoneNumberId, wabaId } = sessionInfo.current;
+      // Meta's message and this callback can arrive in either order.
+      if (!lastEvent.current) await new Promise((r) => setTimeout(r, 1000));
+      const { phoneNumberId, wabaId } = lastEvent.current ?? {};
       if (!code || !phoneNumberId || !wabaId) {
         setState("error");
-        setMessage("Signup was cancelled or incomplete.");
+        setMessage(signupFailure(lastEvent.current));
         return;
       }
       try {
@@ -148,7 +150,7 @@ export function ConnectWhatsAppNumber({
       >
         {state === "working" ? "Connecting…" : "Connect your WhatsApp number"}
       </button>
-      {state === "error" && <p className="text-sm text-red-600">{message}</p>}
+      {state === "error" && <p role="alert" className="text-sm text-red-600">{message}</p>}
     </div>
   );
 }
