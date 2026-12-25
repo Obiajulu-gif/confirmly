@@ -4,8 +4,8 @@
  */
 
 /**
- * Meta only lets real merchants connect once App Review approves the app.
- * Set to true after approval; until then the button sits behind a tester link.
+ * Shows the "Connect it" link at the end of sign-up. Meta approved the app on
+ * 25 December 2026; set to true once one real merchant number has connected.
  */
 export const CONNECT_OPEN_TO_ALL = false;
 
