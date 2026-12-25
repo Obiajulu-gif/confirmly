@@ -88,41 +88,43 @@ export function ConnectWhatsAppNumber({
     }
     setState("working");
     setMessage("");
-    window.FB.login(
-      async (resp) => {
-        const code = resp.authResponse?.code;
-        const { phoneNumberId, wabaId } = sessionInfo.current;
-        if (!code || !phoneNumberId || !wabaId) {
+    const finish = async (resp: { authResponse?: { code?: string } }) => {
+      const code = resp.authResponse?.code;
+      const { phoneNumberId, wabaId } = sessionInfo.current;
+      if (!code || !phoneNumberId || !wabaId) {
+        setState("error");
+        setMessage("Signup was cancelled or incomplete.");
+        return;
+      }
+      try {
+        const res = await fetch("/api/whatsapp/embedded-signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code, phoneNumberId, wabaId }),
+        });
+        const body = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          displayNumber?: string | null;
+        };
+        if (!res.ok) {
           setState("error");
-          setMessage("Signup was cancelled or incomplete.");
+          setMessage(body.error ?? "Could not connect the number.");
           return;
         }
-        try {
-          const res = await fetch("/api/whatsapp/embedded-signup", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ code, phoneNumberId, wabaId }),
-          });
-          const body = (await res.json().catch(() => ({}))) as {
-            error?: string;
-            displayNumber?: string | null;
-          };
-          if (!res.ok) {
-            setState("error");
-            setMessage(body.error ?? "Could not connect the number.");
-            return;
-          }
-          setState("done");
-          setMessage(
-            body.displayNumber
-              ? `Connected ${body.displayNumber}.`
-              : "Number connected."
-          );
-        } catch {
-          setState("error");
-          setMessage("Network error — please try again.");
-        }
-      },
+        setState("done");
+        setMessage(
+          body.displayNumber
+            ? `Connected ${body.displayNumber}.`
+            : "Number connected."
+        );
+      } catch {
+        setState("error");
+        setMessage("Network error — please try again.");
+      }
+    };
+    // The SDK throws on async callbacks, so hand it a plain function.
+    window.FB.login(
+      (resp) => void finish(resp),
       {
         config_id: configId,
         response_type: "code",

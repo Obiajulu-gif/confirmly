@@ -9,6 +9,7 @@ import {
   QrCode,
   Receipt,
   Settings,
+  Smartphone,
   Store,
   Wallet,
 } from "lucide-react";
@@ -37,6 +38,7 @@ export const dashboardLinks: NavItem[] = [
   { href: "/dashboard/products", label: "Products", icon: Package, tab: "Products", also: ["/dashboard/inventory", "/dashboard/delivery"] },
   { href: "/dashboard/payments", label: "Money", icon: Wallet, merchantOnly: true, also: ["/dashboard/withdrawals", "/dashboard/settlement"] },
   { href: "/dashboard/storefront", label: "Share store", icon: QrCode },
+  { href: "/dashboard/whatsapp", label: "WhatsApp number", icon: Smartphone, merchantOnly: true },
   { href: "/dashboard/branches", label: "Team", icon: Store, merchantOnly: true, also: ["/dashboard/agents"] },
   { href: "/dashboard/settings", label: "Settings", icon: Settings, merchantOnly: true },
 ];
