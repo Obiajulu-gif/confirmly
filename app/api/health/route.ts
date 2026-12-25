@@ -80,7 +80,7 @@ export async function GET() {
           delivery: whatsappDelivery,
         },
         nvidia: integrations.nvidia,
-        monnify: integrations.monnify,
+        kora: integrations.kora,
         productImages: {
           storage: "database",
           generationEnabled: env().NVIDIA_IMAGE_GENERATION_ENABLED,

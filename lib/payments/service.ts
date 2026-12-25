@@ -4,10 +4,8 @@ import { env, isDemoMode } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { nairaAmountToKobo } from "@/lib/money";
 import { generateInvoiceReference } from "@/lib/references";
-import { createPayment as monnifyCreatePayment } from "@/lib/monnify/client";
-import { activeGateway, verifyWithGateway } from "@/lib/payments/gateway";
+import { verifyWithGateway } from "@/lib/payments/gateway";
 import type { VerifiedTransaction } from "@/lib/payments/types";
-import { buildIncomeSplitConfig, type IncomeSplit } from "@/lib/monnify/checkout";
 import { platformFeeKobo } from "@/lib/payments/fees";
 import { AUDIT, recordAudit } from "@/lib/orders/audit";
 import { issueReceipt, receiptUrl } from "@/lib/receipts";
@@ -16,7 +14,7 @@ import type { Payment, PaymentState, Prisma } from "@prisma/client";
 /**
  * The ONLY code path that can mark an order PAID is
  * `applyVerifiedTransaction`, and it exclusively consumes a transaction that
- * was verified server-to-server with the payment provider (Monnify or Kora).
+ * was verified server-to-server with Kora.
  * Webhook payloads, browser redirects, screenshots and success pages never
  * change payment state.
  */
@@ -66,7 +64,7 @@ export async function createPaymentForOrder(orderId: string): Promise<{
       merchantId: order.merchantId,
       orderId: order.id,
       conversationId: order.conversationId,
-      event: AUDIT.MONNIFY_INVOICE_CREATED,
+      event: AUDIT.PAYMENT_LINK_CREATED,
       actor: "SYSTEM",
       metadata: { invoiceReference, attempt, mode: "demo" },
     });
@@ -74,145 +72,64 @@ export async function createPaymentForOrder(orderId: string): Promise<{
   }
 
   const customerName = order.customer.name ?? "WhatsApp Customer";
-  const customerEmail =
-    order.customer.email ?? `${order.customer.waId}@customers.confirmly.local`;
   const description = `Order ${order.reference} — ${order.merchant.name}`;
   const redirectUrl = `${env().APP_URL}/pay/${order.reference}`;
 
-  if (activeGateway() === "KORA") {
-    // Split on: Kora pays the merchant's bank directly and Confirmly keeps its
-    // fee. Fallback: everything settles to the Confirmly Kora balance, the order
-    // total is credited to the merchant's wallet, and it is paid out on
-    // withdrawal. The customer pays the same amount either way.
-    let splitRef = env().KORA_SPLIT_ENABLED
-      ? await readyKoraSplitRef(order.merchantId)
-      : null;
-    const feeKobo = platformFeeKobo(order.totalKobo);
-    const chargeKobo = order.totalKobo + feeKobo;
-    const { initializeCharge, fallbackCustomerEmail, KoraError, KORA_SPLIT_NOT_ENABLED } =
-      await import("@/lib/kora/client");
-    const emailFromDomain = env().EMAIL_FROM?.match(/@([^>\s]+)/)?.[1];
-    const charge = {
-      invoiceReference,
-      amountKobo: chargeKobo,
-      customerName,
-      // Kora rejects our internal `.local` placeholder address.
-      customerEmail:
-        order.customer.email ??
-        fallbackCustomerEmail(
-          order.customer.waId,
-          env().PAYMENT_FALLBACK_EMAIL_DOMAIN ?? emailFromDomain
-        ),
-      description,
-      redirectUrl,
-      notificationUrl: `${env().APP_URL}/api/webhooks/kora`,
-    };
-    const created = await initializeCharge({
-      ...charge,
-      split: splitRef
-        ? { accountRef: splitRef, shareKobo: order.totalKobo }
-        : undefined,
-    }).catch((err) => {
-      // Our account can't split payments (yet): sell through the wallet instead
-      // of losing the sale. Any other error still stops the checkout.
-      if (!splitRef || !(err instanceof KoraError) || err.code !== KORA_SPLIT_NOT_ENABLED) {
-        throw err;
-      }
-      logger.warn("kora splits are not enabled; using the wallet fallback", {
-        orderId: order.id,
-      });
-      splitRef = null;
-      return initializeCharge(charge);
-    });
-    const payment = await upsertPaymentRow(order.id, {
-      provider: "KORA",
-      state: "PENDING",
-      invoiceReference,
-      attempt,
-      expectedAmountKobo: chargeKobo,
-      checkoutUrl: created.checkoutUrl,
-      sanitizedResponse: created.sanitizedResponse as Prisma.InputJsonValue,
-      platformFeeKobo: feeKobo,
-      koraSplitRef: splitRef,
-    });
-    await prisma.order.update({
-      where: { id: order.id },
-      data: { state: "PAYMENT_PENDING" },
-    });
-    await recordAudit({
-      merchantId: order.merchantId,
-      orderId: order.id,
-      conversationId: order.conversationId,
-      event: AUDIT.KORA_CHECKOUT_CREATED,
-      actor: "SYSTEM",
-      metadata: {
-        invoiceReference,
-        attempt,
-        platformFeeKobo: feeKobo,
-        paidTo: splitRef ?? "Confirmly wallet",
-      },
-    });
-    // Customers get OUR pay page, not Kora's URL: reopening a paid Kora
-    // checkout is a dead end ("Payment has already been completed"), while the
-    // pay page shows PAID with the receipt. Its Pay button uses the Kora URL
-    // stored on the payment.
-    return { payment, checkoutUrl: redirectUrl, virtualAccount: null };
-  }
-
-  // Merchant routing decision — the subaccount code is loaded from the
-  // ORDER-OWNED merchant's payment profile, never from any client input.
-  const profile = await prisma.merchantPaymentProfile.findFirst({
-    where: { merchantId: order.merchantId, active: true },
-    orderBy: { createdAt: "desc" },
-  });
-  let incomeSplitConfig: IncomeSplit[] | undefined;
-  let routedToPlatform = false;
-  if (env().MONNIFY_SUBACCOUNT_ENABLED) {
-    if (profile?.subaccountStatus === "ACTIVE" && profile.subAccountCode) {
-      incomeSplitConfig = buildIncomeSplitConfig(
-        profile.subAccountCode,
-        profile.splitPercentage
-      );
-    } else {
-      // Never fall back silently to the platform account when merchant
-      // routing is expected — block the checkout instead.
-      throw new CheckoutBlockedError(
-        "This shop's settlement account isn't active yet, so checkout is paused. The merchant has been notified."
-      );
-    }
-  } else {
-    // Subaccount feature disabled: platform-account routing, clearly flagged
-    // and surfaced with a warning in the dashboard.
-    routedToPlatform = true;
-  }
-
-  const created = await monnifyCreatePayment({
+  // Split on: Kora pays the merchant's bank directly and Confirmly keeps its
+  // fee. Fallback: everything settles to the Confirmly Kora balance, the order
+  // total is credited to the merchant's wallet, and it is paid out on
+  // withdrawal. The customer pays the same amount either way.
+  let splitRef = env().KORA_SPLIT_ENABLED
+    ? await readyKoraSplitRef(order.merchantId)
+    : null;
+  const feeKobo = platformFeeKobo(order.totalKobo);
+  const chargeKobo = order.totalKobo + feeKobo;
+  const { initializeCharge, fallbackCustomerEmail, KoraError, KORA_SPLIT_NOT_ENABLED } =
+    await import("@/lib/kora/client");
+  const emailFromDomain = env().EMAIL_FROM?.match(/@([^>\s]+)/)?.[1];
+  const charge = {
     invoiceReference,
-    amountKobo: order.totalKobo,
+    amountKobo: chargeKobo,
     customerName,
-    customerEmail,
+    // Kora rejects our internal `.local` placeholder address.
+    customerEmail:
+      order.customer.email ??
+      fallbackCustomerEmail(
+        order.customer.waId,
+        env().PAYMENT_FALLBACK_EMAIL_DOMAIN ?? emailFromDomain
+      ),
     description,
     redirectUrl,
-    incomeSplitConfig,
+    notificationUrl: `${env().APP_URL}/api/webhooks/kora`,
+  };
+  const created = await initializeCharge({
+    ...charge,
+    split: splitRef
+      ? { accountRef: splitRef, shareKobo: order.totalKobo }
+      : undefined,
+  }).catch((err) => {
+    // Our account can't split payments (yet): sell through the wallet instead
+    // of losing the sale. Any other error still stops the checkout.
+    if (!splitRef || !(err instanceof KoraError) || err.code !== KORA_SPLIT_NOT_ENABLED) {
+      throw err;
+    }
+    logger.warn("kora splits are not enabled; using the wallet fallback", {
+      orderId: order.id,
+    });
+    splitRef = null;
+    return initializeCharge(charge);
   });
-
   const payment = await upsertPaymentRow(order.id, {
-    provider: "MONNIFY",
+    provider: "KORA",
     state: "PENDING",
     invoiceReference,
     attempt,
-    expectedAmountKobo: order.totalKobo,
-    transactionReference: created.transactionReference,
+    expectedAmountKobo: chargeKobo,
     checkoutUrl: created.checkoutUrl,
-    virtualAccount: (created.virtualAccount ?? undefined) as
-      | Prisma.InputJsonValue
-      | undefined,
     sanitizedResponse: created.sanitizedResponse as Prisma.InputJsonValue,
-    subAccountCodeSnapshot: incomeSplitConfig?.[0]?.subAccountCode ?? null,
-    splitPercentageSnapshot: incomeSplitConfig?.[0]?.splitPercentage ?? null,
-    routedToPlatform,
+    platformFeeKobo: feeKobo,
+    koraSplitRef: splitRef,
   });
-
   await prisma.order.update({
     where: { id: order.id },
     data: { state: "PAYMENT_PENDING" },
@@ -221,16 +138,20 @@ export async function createPaymentForOrder(orderId: string): Promise<{
     merchantId: order.merchantId,
     orderId: order.id,
     conversationId: order.conversationId,
-    event: AUDIT.MONNIFY_INVOICE_CREATED,
+    event: AUDIT.PAYMENT_LINK_CREATED,
     actor: "SYSTEM",
-    metadata: { invoiceReference, attempt, mode: created.mode },
+    metadata: {
+      invoiceReference,
+      attempt,
+      platformFeeKobo: feeKobo,
+      paidTo: splitRef ?? "Confirmly wallet",
+    },
   });
-
-  return {
-    payment,
-    checkoutUrl: created.checkoutUrl,
-    virtualAccount: created.virtualAccount as Record<string, unknown> | null,
-  };
+  // Customers get OUR pay page, not Kora's URL: reopening a paid Kora
+  // checkout is a dead end ("Payment has already been completed"), while the
+  // pay page shows PAID with the receipt. Its Pay button uses the Kora URL
+  // stored on the payment.
+  return { payment, checkoutUrl: redirectUrl, virtualAccount: null };
 }
 
 /**
@@ -254,7 +175,7 @@ async function readyKoraSplitRef(merchantId: string): Promise<string> {
 async function upsertPaymentRow(
   orderId: string,
   data: {
-    provider: "MONNIFY" | "KORA" | "DEMO";
+    provider: "KORA" | "DEMO";
     state: PaymentState;
     invoiceReference: string;
     attempt: number;
@@ -263,9 +184,6 @@ async function upsertPaymentRow(
     checkoutUrl?: string | null;
     virtualAccount?: Prisma.InputJsonValue;
     sanitizedResponse?: Prisma.InputJsonValue;
-    subAccountCodeSnapshot?: string | null;
-    splitPercentageSnapshot?: number | null;
-    routedToPlatform?: boolean;
     platformFeeKobo?: number;
     koraSplitRef?: string | null;
   }
@@ -286,9 +204,9 @@ async function upsertPaymentRow(
         checkoutUrl: data.checkoutUrl ?? null,
         virtualAccount: data.virtualAccount,
         sanitizedResponse: data.sanitizedResponse,
-        subAccountCodeSnapshot: data.subAccountCodeSnapshot ?? null,
-        splitPercentageSnapshot: data.splitPercentageSnapshot ?? null,
-        routedToPlatform: data.routedToPlatform ?? false,
+        subAccountCodeSnapshot: null,
+        splitPercentageSnapshot: null,
+        routedToPlatform: false,
         platformFeeKobo: data.platformFeeKobo ?? 0,
         koraSplitRef: data.koraSplitRef ?? null,
         verifiedAt: null,
@@ -309,9 +227,6 @@ async function upsertPaymentRow(
       checkoutUrl: data.checkoutUrl ?? null,
       virtualAccount: data.virtualAccount,
       sanitizedResponse: data.sanitizedResponse,
-      subAccountCodeSnapshot: data.subAccountCodeSnapshot ?? null,
-      splitPercentageSnapshot: data.splitPercentageSnapshot ?? null,
-      routedToPlatform: data.routedToPlatform ?? false,
       platformFeeKobo: data.platformFeeKobo ?? 0,
       koraSplitRef: data.koraSplitRef ?? null,
     },
@@ -449,9 +364,7 @@ export async function applyVerifiedTransaction(
           destinationMasked:
             payment.provider === "KORA" && !payment.koraSplitRef
               ? "Confirmly wallet (paid out on withdrawal)"
-              : payment.routedToPlatform
-                ? "platform account"
-                : (settlementProfile?.accountNumberMasked ?? null),
+              : (settlementProfile?.accountNumberMasked ?? null),
         },
       });
       await recordAudit({
@@ -558,7 +471,7 @@ export async function applyVerifiedTransaction(
 
 // --- Verification entry points --------------------------------------------------
 
-/** Verifies one payment with the provider that created it and applies the result. */
+/** Verifies one payment with Kora and applies the result. */
 export async function verifyAndApplyPayment(
   paymentId: string
 ): Promise<ApplyResult> {
@@ -631,7 +544,7 @@ export async function sendPaidNotification(result: ApplyResult) {
 
 /**
  * Safety net for missed webhooks: re-verifies stale PENDING/CREATED payments
- * directly with their provider (Monnify or Kora).
+ * directly with Kora.
  */
 export async function reconcilePendingPayments(olderThanMinutes = 5): Promise<{
   checked: number;
@@ -640,7 +553,7 @@ export async function reconcilePendingPayments(olderThanMinutes = 5): Promise<{
   const cutoff = new Date(Date.now() - olderThanMinutes * 60_000);
   const stale = await prisma.payment.findMany({
     where: {
-      provider: { in: ["MONNIFY", "KORA"] },
+      provider: "KORA",
       state: { in: ["CREATED", "PENDING"] },
       updatedAt: { lt: cutoff },
     },

@@ -30,10 +30,6 @@ const LABEL_MAP = [
   [/app\s*secret/i, "WHATSAPP_APP_SECRET"],
   [/app\s*id/i, "WHATSAPP_APP_ID"],
   [/(nvidia|nemotron|nim).*(api\s*key|key)/i, "NVIDIA_API_KEY"],
-  [/monnify_contract_code|contract\s*code/i, "MONNIFY_CONTRACT_CODE"],
-  [/secret\s*key/i, "MONNIFY_SECRET_KEY"],
-  [/api\s*key/i, "MONNIFY_API_KEY"],
-  [/base\s*url/i, "MONNIFY_BASE_URL"],
   [/database\s*url|postgres/i, "DATABASE_URL"],
   [/demo\s*merchant\s*email/i, "DEMO_MERCHANT_EMAIL"],
   [/demo\s*merchant\s*password/i, "DEMO_MERCHANT_PASSWORD"],
@@ -45,16 +41,12 @@ const IGNORED_LABELS = [
   /providus/i,
   /mnfy/i,
   /confirmly\s*api\s*keys?/i, // document title, not a credential label
-  /^monnify\s*api\s*key\s*$/i, // section heading with no value of its own
 ];
 
 /** Fallback classification from the shape of the value itself. */
 function classifyValue(value) {
   if (/^nvapi-[A-Za-z0-9_-]{20,}$/.test(value)) return "NVIDIA_API_KEY";
-  if (/^MK_(TEST|PROD)_[A-Z0-9]+$/.test(value)) return "MONNIFY_API_KEY";
   if (/^EAA[A-Za-z0-9]{80,}$/.test(value)) return "WHATSAPP_ACCESS_TOKEN";
-  if (/^https:\/\/(sandbox\.)?monnify\.com\/?$/.test(value))
-    return "MONNIFY_BASE_URL";
   return null;
 }
 
@@ -164,9 +156,6 @@ const defaults = {
   WHATSAPP_GRAPH_VERSION: "v23.0",
   NVIDIA_BASE_URL: "https://integrate.api.nvidia.com/v1",
   NVIDIA_ORDER_MODEL: "nvidia/nemotron-3-nano-30b-a3b",
-  MONNIFY_BASE_URL: "https://sandbox.monnify.com",
-  MONNIFY_SUBACCOUNT_ENABLED: "false",
-  MONNIFY_PLATFORM_FEE_PERCENT: "0",
   DEMO_MERCHANT_EMAIL: "demo@confirmly.local",
   DEMO_MODE: "false",
 };
@@ -205,12 +194,6 @@ const CANONICAL_ORDER = [
   "NVIDIA_API_KEY",
   "NVIDIA_BASE_URL",
   "NVIDIA_ORDER_MODEL",
-  "MONNIFY_BASE_URL",
-  "MONNIFY_API_KEY",
-  "MONNIFY_SECRET_KEY",
-  "MONNIFY_CONTRACT_CODE",
-  "MONNIFY_SUBACCOUNT_ENABLED",
-  "MONNIFY_PLATFORM_FEE_PERCENT",
   "SENTRY_DSN",
   "INNGEST_EVENT_KEY",
   "INNGEST_SIGNING_KEY",
@@ -234,9 +217,6 @@ const REQUIRED = [
   "WHATSAPP_APP_SECRET",
   "WHATSAPP_VERIFY_TOKEN",
   "NVIDIA_API_KEY",
-  "MONNIFY_API_KEY",
-  "MONNIFY_SECRET_KEY",
-  "MONNIFY_CONTRACT_CODE",
 ];
 console.log("Wrote .env.local");
 if (generated.length) console.log(`Generated secure values: ${generated.join(", ")}`);

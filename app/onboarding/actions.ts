@@ -204,11 +204,6 @@ export async function confirmAccountAction(
   }
   if (await needsIdentityCheck(session.userId)) redirect("/onboarding");
   const [bankCode, ...nameParts] = parsed.data.bank.split("|");
-  const resolvedAccountName =
-    typeof formData.get("resolvedAccountName") === "string" &&
-    (formData.get("resolvedAccountName") as string).length > 1
-      ? (formData.get("resolvedAccountName") as string)
-      : null;
 
   try {
     await saveSettlementAccount({
@@ -216,7 +211,6 @@ export async function confirmAccountAction(
       bankCode: bankCode ?? "",
       bankName: nameParts.join("|"),
       accountNumber: parsed.data.accountNumber,
-      resolvedAccountName,
       actorEmail: session.email,
     });
   } catch (err) {

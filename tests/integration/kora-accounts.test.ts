@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { prisma } from "@/lib/db";
-import { resetEnvCache } from "@/lib/env";
 import * as gateway from "@/lib/payments/gateway";
 import * as auth from "@/lib/auth";
 import {
@@ -14,7 +13,6 @@ import { saveSettlementAccount } from "@/lib/merchants/service";
 
 const ADMIN = "admin@example.com";
 const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-const previousProvider = process.env.PAYMENT_PROVIDER;
 const merchants: string[] = [];
 let businessId: string;
 let bankCheck: { mockRestore: () => void };
@@ -42,7 +40,6 @@ const save = (merchantId: string, accountNumber: string) =>
     bankCode: "058",
     bankName: "Guaranty Trust Bank",
     accountNumber,
-    resolvedAccountName: "NAME FROM THE BROWSER",
     actorEmail: "shop@example.com",
   });
 
@@ -58,8 +55,6 @@ async function makeReady(merchantId: string, accountNumber: string, reference: s
 }
 
 beforeAll(async () => {
-  process.env.PAYMENT_PROVIDER = "KORA";
-  resetEnvCache();
   bankCheck = vi
     .spyOn(gateway, "validateSettlementAccount")
     .mockImplementation(async () =>
@@ -79,9 +74,6 @@ beforeEach(() => {
 
 afterAll(async () => {
   bankCheck.mockRestore();
-  if (previousProvider === undefined) delete process.env.PAYMENT_PROVIDER;
-  else process.env.PAYMENT_PROVIDER = previousProvider;
-  resetEnvCache();
   await prisma.merchant.deleteMany({ where: { id: { in: merchants } } });
   if (businessId) await prisma.business.delete({ where: { id: businessId } });
 });

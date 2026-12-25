@@ -71,7 +71,7 @@ customers use Kora. Kora may refuse a refund until the sale has settled.
 
 - Kora pays out ₦1,000 to ₦10,000,000 at a time, so the smallest withdrawal is
   ₦1,100. The smallest refund is ₦100.
-- Kora can't pay out money from older Monnify sales. The admin page refuses it.
+- Older Monnify sales were test mode, so they can't be withdrawn or paid out.
 - Missed webhooks are caught by the daily check, or by "Check with Kora".
 - Settlement stays "pending" on the payments page: Kora has not told us how it
   reports a split payout.

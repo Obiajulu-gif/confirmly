@@ -9,7 +9,7 @@ import { MAX_IDENTITY_CHECKS_PER_DAY, needsIdentityCheck } from "@/lib/merchants
 const suffix = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
 const email = `identity-${suffix}@example.com`;
 const BLANK = { error: null, resolvedAccountName: null, notice: null };
-const saved = { on: process.env.KORA_IDENTITY_ENABLED, provider: process.env.PAYMENT_PROVIDER };
+const saved = process.env.KORA_IDENTITY_ENABLED;
 let userId: string;
 let merchantId: string;
 
@@ -37,7 +37,6 @@ const submit = (changes: Record<string, string> = {}) => {
 };
 const flag = (on: boolean) => {
   process.env.KORA_IDENTITY_ENABLED = String(on);
-  process.env.PAYMENT_PROVIDER = "KORA";
   resetEnvCache();
 };
 const rows = () => prisma.identityCheck.findMany({ where: { userId } });
@@ -64,10 +63,8 @@ beforeEach(async () => {
 
 afterAll(async () => {
   vi.restoreAllMocks();
-  for (const [key, value] of [["KORA_IDENTITY_ENABLED", saved.on], ["PAYMENT_PROVIDER", saved.provider]] as const) {
-    if (value === undefined) delete process.env[key];
-    else process.env[key] = value;
-  }
+  if (saved === undefined) delete process.env.KORA_IDENTITY_ENABLED;
+  else process.env.KORA_IDENTITY_ENABLED = saved;
   resetEnvCache();
   await prisma.merchant.delete({ where: { id: merchantId } });
   await prisma.user.delete({ where: { id: userId } });

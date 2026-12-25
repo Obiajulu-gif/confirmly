@@ -14,11 +14,9 @@ const EMPTY: ReplaceState = {
 
 export function ReplaceAccountForm({
   banks,
-  usesKora,
   hasAccount,
 }: {
   banks: Array<{ name: string; code: string }>;
-  usesKora: boolean;
   hasAccount: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -29,7 +27,7 @@ export function ReplaceAccountForm({
       <div className="rounded-xl bg-brand-50 p-4 text-sm text-brand-800 ring-1 ring-brand-200">
         <p className="flex items-center gap-2 font-semibold">
           <ShieldCheck className="h-4 w-4" aria-hidden />
-          {usesKora ? "New account saved" : "Bank account changed"}
+          New account saved
           {state.resolvedAccountName ? ` — ${state.resolvedAccountName}` : ""}.
         </p>
         {state.notice ? <p className="mt-1">{state.notice}</p> : null}
@@ -48,7 +46,7 @@ export function ReplaceAccountForm({
   return (
     <form action={formAction} className="space-y-4 rounded-xl border border-ink-900/10 bg-surface p-4">
       <p className="text-sm text-ink-500">
-        {usesKora && hasAccount
+        {hasAccount
           ? "Your current account stays in use until the new one is ready. Enter your password to confirm."
           : "Enter your password to confirm."}
       </p>

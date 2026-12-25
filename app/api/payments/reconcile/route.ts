@@ -3,7 +3,6 @@ import { getMerchantSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { reconcilePendingPayments } from "@/lib/payments/service";
 import { reconcileKoraTransfers } from "@/lib/payments/kora-transfers";
-import { reconcileSettlements } from "@/lib/monnify/settlements";
 import { AUDIT, recordAudit } from "@/lib/orders/audit";
 
 export const runtime = "nodejs";
@@ -34,20 +33,14 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "unauthorized" }, { status: 401 });
   }
   const result = await reconcilePendingPayments(2);
-  // Settlement reconciliation is a separate fact-check against Monnify.
-  const settlements = await reconcileSettlements().catch(() => ({
-    checked: 0,
-    settled: 0,
-    capability: "ERROR" as const,
-  }));
   const transfers = await reconcileKoraTransfers().catch(() => null);
   await recordAudit({
     merchantId,
     event: AUDIT.RECONCILIATION_RUN,
     actor: "SYSTEM",
-    metadata: { ...result, settlements, transfers },
+    metadata: { ...result, transfers },
   });
-  return NextResponse.json({ ok: true, ...result, settlements });
+  return NextResponse.json({ ok: true, ...result });
 }
 
 /** Vercel cron uses GET. */

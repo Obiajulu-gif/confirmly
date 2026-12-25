@@ -1,5 +1,5 @@
 import "server-only";
-import { prisma } from "@/lib/db";
+import { prisma, type TxClient } from "@/lib/db";
 import { randomCode } from "@/lib/references";
 import { BIZ_AUDIT, recordBusinessAudit } from "@/lib/business/audit";
 import type { Prisma } from "@prisma/client";
@@ -291,17 +291,37 @@ export interface WalletSummary {
   perBranch: Array<{ branchId: string; name: string; amountKobo: number }>;
 }
 
+/**
+ * Wallet entries that are real money. The previous provider (Monnify) only ever
+ * ran in test mode, so its sales stay in the history but can't be withdrawn.
+ */
+async function realMoney(
+  tx: Pick<TxClient, "payment">,
+  businessId: string
+): Promise<Prisma.WalletLedgerEntryWhereInput> {
+  const testPayments = await tx.payment.findMany({
+    where: { provider: "MONNIFY", state: "PAID", order: { merchant: { businessId } } },
+    select: { id: true },
+  });
+  return {
+    businessId,
+    // The explicit null keeps withdrawals and refunds, which have no payment.
+    OR: [{ paymentId: null }, { paymentId: { notIn: testPayments.map((p) => p.id) } }],
+  };
+}
+
 export async function walletSummary(businessId: string): Promise<WalletSummary> {
   // Sequential (not Promise.all): the free-tier DB connection is unreliable
   // under concurrent-query bursts, so the hot wallet path stays serial.
+  const where = await realMoney(prisma, businessId);
   const entriesAgg = await prisma.walletLedgerEntry.aggregate({
     _sum: { amountKobo: true },
-    where: { businessId },
+    where,
   });
   const credits = await prisma.walletLedgerEntry.groupBy({
     by: ["branchId"],
     _sum: { amountKobo: true },
-    where: { businessId, type: "PAYMENT_CREDIT" },
+    where: { ...where, type: "PAYMENT_CREDIT" },
   });
   const withdrawals = await prisma.withdrawal.findMany({
     where: { businessId },
@@ -357,7 +377,7 @@ export async function requestWithdrawal(input: {
     // One request at a time per business, so two can't spend the same balance.
     await tx.$queryRaw`SELECT id FROM "Business" WHERE id = ${input.businessId} FOR UPDATE`;
     const balance = await tx.walletLedgerEntry.aggregate({
-      where: { businessId: input.businessId },
+      where: await realMoney(tx, input.businessId),
       _sum: { amountKobo: true },
     });
     if (input.amountKobo > (balance._sum.amountKobo ?? 0)) {
@@ -437,10 +457,10 @@ export async function creditPaymentToLedger(paymentId: string): Promise<void> {
       order: { select: { merchantId: true, merchant: { select: { businessId: true } } } },
     },
   });
-  if (!payment || payment.state !== "PAID" || payment.koraSplitRef) return;
+  if (!payment || payment.provider !== "KORA" || payment.state !== "PAID" || payment.koraSplitRef) return;
   let businessId = payment.order?.merchant?.businessId;
   // Kora money is in our balance, so it must always land in someone's wallet.
-  if (!businessId && payment.provider === "KORA") {
+  if (!businessId) {
     businessId = await ensureBusiness(payment.order.merchantId);
   }
   if (!businessId) return;

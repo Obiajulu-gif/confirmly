@@ -7,7 +7,6 @@ import {
   accountNameLooksDifferent,
   koraSetupStatus,
 } from "@/lib/merchants/kora-status";
-import { activeGateway } from "@/lib/payments/gateway";
 import { setMerchantActive } from "../actions";
 import { KoraSetupItem } from "./kora-setup-item";
 
@@ -44,9 +43,7 @@ export default async function AdminMerchantsPage({
     take: 200,
   });
 
-  // Kora payout accounts are added by hand, so only then is there a list.
-  const usesKora = activeGateway() === "KORA";
-  const accounts = usesKora ? await latestPayoutAccounts() : [];
+  const accounts = await latestPayoutAccounts();
   const accountByMerchant = new Map(accounts.map((a) => [a.merchantId, a]));
   const queue = accounts
     .filter((a) => koraSetupStatus(a) !== "READY")
@@ -58,39 +55,37 @@ export default async function AdminMerchantsPage({
         Merchants
       </h1>
 
-      {usesKora ? (
-        <Card title={`Bank accounts to set up (${queue.length})`}>
-          {queue.length === 0 ? (
-            <EmptyState title="Every payout account is set up" />
-          ) : (
-            <ul className="divide-y divide-ink-900/5">
-              {queue.map((a) => (
-                <KoraSetupItem
-                  // Remount after a change so no revealed number lingers.
-                  key={`${a.id}:${a.updatedAt.getTime()}`}
-                  profileId={a.id}
-                  store={a.merchant.name}
-                  email={a.merchant.email}
-                  bankName={a.bankName}
-                  accountName={a.accountName}
-                  accountNumberMasked={a.accountNumberMasked}
-                  waiting={waitingFor(a.createdAt)}
-                  status={koraSetupStatus(a)}
-                  reference={a.koraSplitRef}
-                  problem={a.koraProblem}
-                  nameLooksDifferent={
-                    a.accountName !== null &&
-                    accountNameLooksDifferent(a.accountName, [
-                      a.merchant.name,
-                      a.merchant.memberships[0]?.user.name,
-                    ])
-                  }
-                />
-              ))}
-            </ul>
-          )}
-        </Card>
-      ) : null}
+      <Card title={`Bank accounts to set up (${queue.length})`}>
+        {queue.length === 0 ? (
+          <EmptyState title="Every payout account is set up" />
+        ) : (
+          <ul className="divide-y divide-ink-900/5">
+            {queue.map((a) => (
+              <KoraSetupItem
+                // Remount after a change so no revealed number lingers.
+                key={`${a.id}:${a.updatedAt.getTime()}`}
+                profileId={a.id}
+                store={a.merchant.name}
+                email={a.merchant.email}
+                bankName={a.bankName}
+                accountName={a.accountName}
+                accountNumberMasked={a.accountNumberMasked}
+                waiting={waitingFor(a.createdAt)}
+                status={koraSetupStatus(a)}
+                reference={a.koraSplitRef}
+                problem={a.koraProblem}
+                nameLooksDifferent={
+                  a.accountName !== null &&
+                  accountNameLooksDifferent(a.accountName, [
+                    a.merchant.name,
+                    a.merchant.memberships[0]?.user.name,
+                  ])
+                }
+              />
+            ))}
+          </ul>
+        )}
+      </Card>
 
       <Card>
         <form method="GET" className="mb-4 flex gap-3">
@@ -122,9 +117,7 @@ export default async function AdminMerchantsPage({
                   <th className="py-2 pr-4 font-semibold">Products</th>
                   <th className="py-2 pr-4 font-semibold">Orders</th>
                   <th className="py-2 pr-4 font-semibold">Customers</th>
-                  {usesKora ? (
-                    <th className="py-2 pr-4 font-semibold">Payouts</th>
-                  ) : null}
+                  <th className="py-2 pr-4 font-semibold">Payouts</th>
                   <th className="py-2 pr-4 font-semibold">Status</th>
                   <th className="py-2 font-semibold">Action</th>
                 </tr>
@@ -148,11 +141,9 @@ export default async function AdminMerchantsPage({
                     <td className="py-3 pr-4 tabular-nums">
                       {merchant._count.customers}
                     </td>
-                    {usesKora ? (
-                      <td className="py-3 pr-4">
-                        <PayoutBadge account={accountByMerchant.get(merchant.id)} />
-                      </td>
-                    ) : null}
+                    <td className="py-3 pr-4">
+                      <PayoutBadge account={accountByMerchant.get(merchant.id)} />
+                    </td>
                     <td className="py-3 pr-4">
                       <Badge tone={merchant.active ? "success" : "neutral"}>
                         {merchant.active ? "Active" : "Inactive"}

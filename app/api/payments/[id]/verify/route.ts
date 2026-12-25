@@ -9,8 +9,8 @@ import {
 export const runtime = "nodejs";
 
 /**
- * Merchant-triggered live verification against Monnify. This is the same
- * trusted path the webhook uses — the response from Monnify decides, nothing
+ * Merchant-triggered live verification against Kora. This is the same
+ * trusted path the webhook uses — the response from Kora decides, nothing
  * else.
  */
 export async function POST(

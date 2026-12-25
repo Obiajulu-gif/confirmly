@@ -280,7 +280,7 @@ describe("wallet & withdrawals", () => {
         totalKobo: 500_000,
         payment: {
           create: {
-            provider: "MONNIFY",
+            provider: "KORA",
             state: "PAID",
             invoiceReference: `WALINV-${tag}`,
             expectedAmountKobo: 500_000,

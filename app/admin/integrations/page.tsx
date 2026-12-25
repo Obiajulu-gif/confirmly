@@ -4,11 +4,6 @@ import { prisma } from "@/lib/db";
 import { env, integrationStatus } from "@/lib/env";
 import { nvidiaHealthCheck } from "@/lib/ai/nvidia";
 import { koraNairaBalance } from "@/lib/kora/transfers";
-import { activeGateway } from "@/lib/payments/gateway";
-import { getAccessToken } from "@/lib/monnify/auth";
-import { validateBankAccount } from "@/lib/monnify/account-validation";
-import { authedRequest, isFeatureUnavailable } from "@/lib/monnify/auth";
-import { settlementCapabilityProbe } from "@/lib/monnify/settlements";
 import { ADMIN_SYSTEM_TABS, SectionTabs } from "@/components/section-tabs";
 import { Badge, Card } from "@/components/ui";
 import { TestSendWidget } from "./test-send-widget";
@@ -112,104 +107,17 @@ export default async function HealthPage() {
     });
   }
 
-  // Payments: only the provider in use
-  const gateway = activeGateway();
-  let monnifyAuthed = false;
-  if (gateway === "KORA") {
-    try {
-      await koraNairaBalance();
-      rows.push({ name: "Payments", status: "Connected", lastCheck: now });
-    } catch {
-      rows.push({ name: "Payments", status: "Provider unavailable" });
-    }
-  } else if (!config.monnify.configured) {
-    rows.push({
-      name: "Payments",
-      status: "Missing",
-      detail: "Some payment settings are missing",
-    });
-  } else {
-    try {
-      await getAccessToken();
-      monnifyAuthed = true;
-      rows.push({ name: "Payments", status: "Connected", lastCheck: now });
-    } catch {
-      rows.push({ name: "Payments", status: "Permission denied" });
-    }
-    rows.push({
-      name: "Payment contract code",
-      status: env().MONNIFY_CONTRACT_CODE ? "Configured" : "Missing",
-    });
-  }
-
-  if (monnifyAuthed) {
-    // Bank validation capability (probe with an intentionally invalid account)
-    const probe = await validateBankAccount("0000000000", "058");
-    rows.push({
-      name: "Bank account validation",
-      status:
-        probe.status === "VALIDATED" || probe.status === "INVALID_ACCOUNT"
-          ? "Connected"
-          : probe.status === "FEATURE_UNAVAILABLE"
-            ? "Feature activation required"
-            : "Provider unavailable",
-      lastCheck: now,
-    });
-
-    // Subaccount API
-    try {
-      await authedRequest("/api/v1/sub-accounts");
-      rows.push({ name: "Subaccount API", status: "Connected", lastCheck: now });
-    } catch (err) {
-      rows.push({
-        name: "Subaccount API",
-        status: isFeatureUnavailable(err)
-          ? "Feature activation required"
-          : "Provider unavailable",
-      });
-    }
-
-    // Payment initialization + verification (config + last real evidence)
-    const lastPayment = await prisma.payment.findFirst({
-      where: { provider: "MONNIFY" },
-      orderBy: { createdAt: "desc" },
-    });
-    rows.push({
-      name: "Payment initialization",
-      status: "Configured",
-      detail: lastPayment
-        ? `Last invoice ${lastPayment.invoiceReference}`
-        : "No live initialization on the platform yet",
-      lastCheck: lastPayment?.createdAt ?? null,
-    });
-    const lastVerified = await prisma.payment.findFirst({
-      where: { verifiedAt: { not: null } },
-      orderBy: { verifiedAt: "desc" },
-    });
-    rows.push({
-      name: "Transaction verification",
-      status: "Configured",
-      detail: lastVerified ? undefined : "No verified transaction yet",
-      lastCheck: lastVerified?.verifiedAt ?? null,
-    });
-
-    // Settlement capability
-    const settlement = await settlementCapabilityProbe();
-    rows.push({
-      name: "Settlement capability",
-      status:
-        settlement.status === "AVAILABLE"
-          ? "Connected"
-          : settlement.status === "UNAVAILABLE"
-            ? "Feature activation required"
-            : "Provider unavailable",
-      lastCheck: settlement.status === "AVAILABLE" ? now : null,
-    });
+  // Payments
+  try {
+    await koraNairaBalance();
+    rows.push({ name: "Payments", status: "Connected", lastCheck: now });
+  } catch {
+    rows.push({ name: "Payments", status: "Provider unavailable" });
   }
 
   // Recent payment webhook
   const lastPaymentEvent = await prisma.webhookEvent.findFirst({
-    where: { provider: gateway },
+    where: { provider: "KORA" },
     orderBy: { createdAt: "desc" },
   });
   rows.push({
@@ -276,7 +184,7 @@ export default async function HealthPage() {
           <div>
             <dt className="font-medium text-ink-700">Payments</dt>
             <dd className="mt-1 break-all rounded-lg bg-ink-900/5 px-3 py-2 font-mono text-xs">
-              {appUrl}/api/webhooks/{gateway.toLowerCase()}
+              {appUrl}/api/webhooks/kora
             </dd>
           </div>
         </dl>

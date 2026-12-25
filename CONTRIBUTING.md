@@ -16,9 +16,9 @@ issues are welcome.
 ## Ground rules
 
 - **Money is integer kobo everywhere.** Never introduce floats into money
-  math; convert to naira only at the Monnify boundary
+  math; convert to naira only at the Kora boundary
   (`lib/money.ts`).
-- **Only verified Monnify responses may change payment state.** If your
+- **Only verified Kora responses may change payment state.** If your
   change touches payments, it must go through
   `applyVerifiedTransaction()` — no exceptions, no shortcuts for demos.
 - **The AI proposes, the server decides.** Anything the model returns must be

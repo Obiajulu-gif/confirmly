@@ -4,7 +4,6 @@ import { prisma } from "@/lib/db";
 import { env } from "@/lib/env";
 import { formatNaira } from "@/lib/money";
 import { AUTO_PAYOUT_DAILY_KOBO, PAYOUT_FEE_KOBO } from "@/lib/payments/fees";
-import { activeGateway } from "@/lib/payments/gateway";
 import { walletSummary } from "@/lib/business/service";
 import { Badge, Card, EmptyState, StatCard } from "@/components/ui";
 import { MONEY_TABS, SectionTabs } from "@/components/section-tabs";
@@ -53,7 +52,7 @@ export default async function WithdrawalsPage() {
         <Card title="Withdraw">
           <WithdrawForm
             availableNaira={formatNaira(wallet.availableKobo)}
-            feeNaira={activeGateway() === "KORA" ? formatNaira(PAYOUT_FEE_KOBO) : null}
+            feeNaira={formatNaira(PAYOUT_FEE_KOBO)}
           />
         </Card>
 
@@ -122,7 +121,7 @@ export default async function WithdrawalsPage() {
       </Card>
 
       <p className="text-xs text-ink-500">
-        {activeGateway() === "KORA" && env().KORA_AUTO_PAYOUT_ENABLED
+        {env().KORA_AUTO_PAYOUT_ENABLED
           ? `Most withdrawals are sent straight away. We check the first one to a new bank account, and any past ${formatNaira(AUTO_PAYOUT_DAILY_KOBO)} in a day.`
           : "We check each withdrawal before sending it."}{" "}
         If a payout fails, the money comes back to your balance.

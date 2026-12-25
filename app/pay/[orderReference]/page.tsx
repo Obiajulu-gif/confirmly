@@ -3,7 +3,6 @@ import { notFound } from "next/navigation";
 import {
   ArrowLeft,
   BadgeCheck,
-  Clock3,
   CreditCard,
   Landmark,
   Lock,
@@ -18,7 +17,6 @@ import {
   verifyAndApplyPayment,
   sendPaidNotification,
 } from "@/lib/payments/service";
-import { activeGateway } from "@/lib/payments/gateway";
 import { customerPaysFee, gatewayName, isGateway } from "@/lib/payments/types";
 import { logger } from "@/lib/logger";
 import { ConfirmlyLogo } from "@/components/logo";
@@ -37,8 +35,8 @@ export const dynamic = "force-dynamic";
 /**
  * Public checkout page. Display-only: it never changes payment state — the
  * refresh button asks the SERVER to re-verify with the provider. The merchant's
- * settlement bank account is never shown; transfer details are the temporary
- * Monnify account generated for this transaction.
+ * settlement bank account is never shown; transfer details are a temporary
+ * account generated for this transaction.
  */
 export default async function PayPage({
   params,
@@ -52,17 +50,20 @@ export default async function PayPage({
   });
   if (!order) notFound();
 
-  // Lazily create the Monnify checkout if the order was placed but payment
+  // Lazily create the checkout if the order was placed but payment
   // creation didn't complete during the Flow (a transient provider/DB hiccup
   // leaves the order with no payment and only the fallback /pay link). This is
   // the retry the Flow's fallback comment promises. Never for demo or already
   // -paid orders; a CheckoutBlockedError falls through to the notice below.
   // Payment state is still only ever set to PAID by a verified transaction.
+  // Unpaid orders from the previous provider get a Kora checkout: their old
+  // links were test mode only, so nobody can have paid real money there.
   const needsCheckout =
     order.state !== "PAID" &&
     order.state !== "COMPLETED" &&
     !isDemoMode() &&
     (!order.payment ||
+      (order.payment.provider === "MONNIFY" && order.state === "PAYMENT_PENDING") ||
       (isGateway(order.payment.provider) &&
         !order.payment.checkoutUrl &&
         order.payment.state !== "PAID"));
@@ -84,8 +85,8 @@ export default async function PayPage({
     }
   }
 
-  // When a user returns from Monnify after successful checkout, the browser redirect
-  // can land before the asynchronous webhook has delivered. Verify with Monnify immediately
+  // When a user returns from Kora after successful checkout, the browser redirect
+  // can land before the asynchronous webhook has delivered. Verify with Kora immediately
   // so the user sees their payment confirmed and receipt ready without delay.
   if (
     order.state !== "PAID" &&
@@ -154,21 +155,13 @@ export default async function PayPage({
   const payment = order.payment;
   const serviceFeeKobo = payment?.platformFeeKobo ?? 0;
   const payableKobo = order.totalKobo + serviceFeeKobo;
-  const gateway = gatewayName(payment?.provider ?? activeGateway());
+  const gateway = gatewayName(payment?.provider ?? "KORA");
   const va = payment?.virtualAccount as {
     accountNumber?: string;
     accountName?: string;
     bankName?: string;
     expiresOn?: string;
   } | null;
-  const expires =
-    va?.expiresOn ??
-    (payment
-      ? new Date(payment.createdAt.getTime() + 24 * 60 * 60 * 1000)
-          .toISOString()
-          .slice(0, 16)
-          .replace("T", " ")
-      : null);
 
   let waLink: string | null = null;
   try {
@@ -275,7 +268,7 @@ export default async function PayPage({
                 href={payment.checkoutUrl}
                 className="block rounded-xl bg-brand-600 px-4 py-3 text-center font-semibold text-white hover:bg-brand-700"
               >
-                Pay {formatNaira(payableKobo)}{payment.provider === "KORA" ? " with Kora" : ""}
+                Pay {formatNaira(payableKobo)} with Kora
               </a>
             ) : null}
             {linkExpired ? (
@@ -322,16 +315,8 @@ export default async function PayPage({
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-500">
               <span className="flex items-center gap-1.5">
                 <CreditCard className="h-3.5 w-3.5" aria-hidden />
-                {payment.provider === "KORA"
-                  ? "Card · Bank transfer"
-                  : "Card · Bank transfer · USSD"}
+                Card · Bank transfer
               </span>
-              {expires && payment.provider === "MONNIFY" ? (
-                <span className="flex items-center gap-1.5">
-                  <Clock3 className="h-3.5 w-3.5" aria-hidden />
-                  Link expires: {expires}
-                </span>
-              ) : null}
             </div>
 
             <form action={refreshPaymentStatusAction}>

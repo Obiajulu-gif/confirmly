@@ -616,7 +616,7 @@ async function buildReviewScreen(
 }
 
 /**
- * REVIEW → Confirm: place the order + create the Monnify payment, then show the
+ * REVIEW → Confirm: place the order + create the payment, then show the
  * PAYMENT screen with a "Pay now" link right inside the Flow. The order is
  * created here (not after the Flow closes) so the payment link lives in the
  * Flow UI. On failure, re-render REVIEW with an error rather than a broken jump.

@@ -116,20 +116,6 @@ const envSchema = z.object({
     .max(4_194_304)
     .default(4_194_304),
 
-  MONNIFY_BASE_URL: z.string().url().default("https://sandbox.monnify.com"),
-  MONNIFY_API_KEY: z.string().min(1).optional(),
-  MONNIFY_SECRET_KEY: z.string().min(1).optional(),
-  MONNIFY_CONTRACT_CODE: z.string().min(1).optional(),
-  /** Route checkouts through merchant subaccounts (requires the Monnify
-   *  Sub Account feature on the platform account). */
-  MONNIFY_SUBACCOUNT_ENABLED: z
-    .string()
-    .transform((value) => value === "true" || value === "1")
-    .default("false"),
-  MONNIFY_PLATFORM_FEE_PERCENT: z.coerce.number().min(0).max(50).default(0),
-
-  /** Which provider NEW checkouts use. Existing payments keep their own. */
-  PAYMENT_PROVIDER: z.enum(["MONNIFY", "KORA"]).default("MONNIFY"),
   /** Kora: one host for test and live — the key decides the mode. */
   KORA_BASE_URL: z.string().url().default("https://api.korapay.com"),
   KORA_SECRET_KEY: z.string().min(1).optional(),
@@ -309,7 +295,6 @@ export type IntegrationName =
   | "database"
   | "whatsapp"
   | "nvidia"
-  | "monnify"
   | "kora"
   | "email"
   | "gigl";
@@ -323,7 +308,6 @@ const INTEGRATION_KEYS: Record<IntegrationName, (keyof Env)[]> = {
     "WHATSAPP_VERIFY_TOKEN",
   ],
   nvidia: ["NVIDIA_API_KEY"],
-  monnify: ["MONNIFY_API_KEY", "MONNIFY_SECRET_KEY", "MONNIFY_CONTRACT_CODE"],
   kora: ["KORA_SECRET_KEY", "KORA_PUBLIC_KEY"],
   email: ["RESEND_API_KEY", "EMAIL_FROM"],
   gigl: ["GIGL_EMAIL", "GIGL_PASSWORD"],

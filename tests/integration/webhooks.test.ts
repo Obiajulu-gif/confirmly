@@ -2,7 +2,6 @@ import { afterAll, describe, expect, it } from "vitest";
 import { createHmac } from "node:crypto";
 import { NextRequest } from "next/server";
 import { prisma } from "@/lib/db";
-import { registerMonnifyEvent } from "@/lib/payments/webhook";
 import { registerKoraEvent } from "@/lib/payments/kora-webhook";
 
 /**
@@ -12,10 +11,6 @@ import { registerKoraEvent } from "@/lib/payments/kora-webhook";
 
 function metaSigned(body: string, secret: string): string {
   return `sha256=${createHmac("sha256", secret).update(body).digest("hex")}`;
-}
-
-function monnifySigned(body: string, secret: string): string {
-  return createHmac("sha512", secret).update(body).digest("hex");
 }
 
 const createdKeys: string[] = [];
@@ -87,78 +82,6 @@ describe("WhatsApp webhook route", () => {
     });
     const response = await POST(request);
     expect(response.status).toBe(200);
-  });
-});
-
-describe("Monnify webhook route", () => {
-  it("POST returns 401 for an invalid signature", async () => {
-    const { POST } = await import("@/app/api/webhooks/monnify/route");
-    const body = JSON.stringify({
-      eventType: "SUCCESSFUL_TRANSACTION",
-      eventData: { transactionReference: "MNFY|TEST|1" },
-    });
-    const request = new NextRequest("http://localhost/api/webhooks/monnify", {
-      method: "POST",
-      body,
-      headers: { "monnify-signature": "bad" },
-    });
-    const response = await POST(request);
-    expect(response.status).toBe(401);
-  });
-
-  it("duplicate events are stored once and flagged as duplicates", async () => {
-    const reference = `MNFY-DUP-${Date.now()}`;
-    const body = JSON.stringify({
-      eventType: "SUCCESSFUL_TRANSACTION",
-      eventData: { transactionReference: reference, paymentReference: "X" },
-    });
-    createdKeys.push(`monnify:SUCCESSFUL_TRANSACTION:${reference}`);
-
-    const first = await registerMonnifyEvent(body);
-    const second = await registerMonnifyEvent(body);
-    expect(first.duplicate).toBe(false);
-    expect(second.duplicate).toBe(true);
-
-    const rows = await prisma.webhookEvent.findMany({
-      where: { providerEventKey: first.eventKey! },
-    });
-    expect(rows).toHaveLength(1);
-  });
-
-  it("a signed duplicate delivery through the route responds 200 without reprocessing", async () => {
-    const { POST } = await import("@/app/api/webhooks/monnify/route");
-    const reference = `MNFY-DUP2-${Date.now()}`;
-    const body = JSON.stringify({
-      eventType: "SUCCESSFUL_TRANSACTION",
-      eventData: { transactionReference: reference },
-    });
-    createdKeys.push(`monnify:SUCCESSFUL_TRANSACTION:${reference}`);
-    const headers = {
-      "monnify-signature": monnifySigned(body, process.env.MONNIFY_SECRET_KEY!),
-    };
-
-    const r1 = await POST(
-      new NextRequest("http://localhost/api/webhooks/monnify", {
-        method: "POST",
-        body,
-        headers,
-      })
-    );
-    const r2 = await POST(
-      new NextRequest("http://localhost/api/webhooks/monnify", {
-        method: "POST",
-        body,
-        headers,
-      })
-    );
-    expect(r1.status).toBe(200);
-    expect(r2.status).toBe(200);
-    expect(((await r2.json()) as { duplicate?: boolean }).duplicate).toBe(true);
-
-    const rows = await prisma.webhookEvent.findMany({
-      where: { providerEventKey: `monnify:SUCCESSFUL_TRANSACTION:${reference}` },
-    });
-    expect(rows).toHaveLength(1);
   });
 });
 

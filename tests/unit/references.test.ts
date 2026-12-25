@@ -38,8 +38,8 @@ describe("references", () => {
   });
 
   it("webhook event keys skip null parts deterministically", () => {
-    expect(webhookEventKey("monnify", ["A", null, "B", undefined])).toBe(
-      "monnify:A:B"
+    expect(webhookEventKey("kora", ["A", null, "B", undefined])).toBe(
+      "kora:A:B"
     );
   });
 });
