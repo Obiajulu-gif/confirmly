@@ -3,6 +3,7 @@ import { getMerchantSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Card } from "@/components/ui";
 import { StoreLogoWidget } from "./settings-widgets";
+import { StoreNameForm } from "./store-name-form";
 
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Settings" };
@@ -22,7 +23,6 @@ export default async function SettingsPage() {
   });
 
   const profile: Array<[string, string, string?]> = [
-    ["Business name", merchant.name],
     ["Store code", merchant.storeCode, "font-mono"],
     ["Email", merchant.email],
     ["Currency", merchant.currency],
@@ -36,7 +36,8 @@ export default async function SettingsPage() {
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card title="Store profile">
-          <dl className="space-y-3 text-sm">
+          <StoreNameForm storeId={merchant.id} name={merchant.name} />
+          <dl className="mt-5 space-y-3 border-t border-ink-900/5 pt-5 text-sm">
             {profile.map(([label, value, cls]) => (
               <div key={label} className="flex flex-wrap justify-between gap-x-4 gap-y-0.5">
                 <dt className="text-ink-500">{label}</dt>

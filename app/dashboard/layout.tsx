@@ -27,7 +27,9 @@ export default async function DashboardLayout({
   });
   const isMerchant = scope.role === "MERCHANT";
   const activeBranch = scope.branches.find((b) => b.id === scope.activeBranchId);
-  const businessName = business?.name ?? "Business";
+  // With one store, show the name its owner can edit in Settings.
+  const onlyStore = scope.branches.length === 1 ? scope.branches[0] : undefined;
+  const businessName = onlyStore?.name ?? business?.name ?? "Business";
 
   /** Business identity + branch control; rendered in the desktop sidebar and the mobile drawer. */
   const identity = (switcherId: string) => (

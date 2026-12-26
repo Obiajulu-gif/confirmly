@@ -37,6 +37,7 @@ export async function latestPayoutAccounts(merchantIds?: string[]) {
           name: true,
           email: true,
           storeCode: true,
+          business: { select: { name: true } },
           memberships: {
             where: { role: "OWNER" },
             take: 1,

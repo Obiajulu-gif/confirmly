@@ -6,6 +6,7 @@ import { formatNaira } from "@/lib/money";
 import { branchCloseBlockers } from "@/lib/business/service";
 import { stateLabel, Badge, Card, StatCard } from "@/components/ui";
 import { StoreLogoWidget } from "../../settings/settings-widgets";
+import { StoreNameForm } from "../../settings/store-name-form";
 import {
   activateBranchAction,
   closeBranchAction,
@@ -81,6 +82,10 @@ export default async function BranchDetailPage({
         <StatCard label="Orders" value={String(branch._count.orders)} />
         <StatCard label="Conversations" value={String(branch._count.conversations)} />
       </div>
+
+      <Card title="Store name">
+        <StoreNameForm storeId={branch.id} name={branch.name} />
+      </Card>
 
       <Card title="Store logo">
         <StoreLogoWidget

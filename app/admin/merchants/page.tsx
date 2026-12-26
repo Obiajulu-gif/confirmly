@@ -77,7 +77,8 @@ export default async function AdminMerchantsPage({
                 nameLooksDifferent={
                   a.accountName !== null &&
                   accountNameLooksDifferent(a.accountName, [
-                    a.merchant.name,
+                    // Stores can rename themselves; the registered name stays put.
+                    a.merchant.business?.name ?? a.merchant.name,
                     a.merchant.memberships[0]?.user.name,
                   ])
                 }
