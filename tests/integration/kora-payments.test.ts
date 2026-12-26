@@ -45,6 +45,8 @@ const calls: Array<{ path: string; body: Record<string, unknown> | null }> = [];
 const transfers = new Map<string, { status: string; amount: number; fee: number }>();
 const emails: Array<Record<string, unknown>> = [];
 let emailDown = false;
+/** What Kora answers when asked who owns an account. */
+let holder: Reply | null = null;
 let splitsEnabled = false;
 let transferResult: "success" | "failed" | "processing" = "success";
 /** Overrides the answer to the next payout or refund. `arrives`: Kora still did it. */
@@ -63,6 +65,13 @@ function kora(path: string, body: Record<string, never> | null): Reply | "timeou
     }
     return ok({ reference: body?.reference, checkout_url: "https://checkout.kora.test/x" });
   }
+  if (path === "/misc/banks") {
+    return ok([
+      { name: "UBA", code: "033" },
+      { name: "Opay", code: "305" },
+    ]);
+  }
+  if (path === "/misc/banks/resolve") return holder ?? no(400, "Invalid account.", "AA027");
   if (path === "/transactions/disburse" || path === "/refunds/initiate") {
     const reference = String(body?.reference);
     if (transfers.has(reference)) return no(409, "Duplicate Transaction Reference. Please use a unique reference");
@@ -204,6 +213,7 @@ beforeEach(() => {
   calls.length = 0;
   emails.length = 0;
   emailDown = false;
+  holder = null;
   trouble = null;
   splitsEnabled = false;
   transferResult = "success";
@@ -413,6 +423,58 @@ describe("payouts to merchants", () => {
     await prisma.walletLedgerEntry.deleteMany({
       where: { businessId, type: "PAYMENT_CREDIT", paymentId: null },
     });
+  });
+});
+
+describe("bank accounts saved with the old provider's codes", () => {
+  const useBank = (bankName: string, bankCode: string) =>
+    prisma.merchantPaymentProfile.update({ where: { id: profileId }, data: { bankName, bankCode } });
+  const bank = async () => {
+    const p = await prisma.merchantPaymentProfile.findUniqueOrThrow({ where: { id: profileId } });
+    return [p.bankName, p.bankCode];
+  };
+  const paidTo = () =>
+    sent("/transactions/disburse").map(
+      (c) => (c.body?.destination as { bank_account: { bank: string } }).bank_account.bank
+    );
+  beforeEach(async () => {
+    await paidOrder();
+    calls.length = 0;
+    return async () => void (await useBank("UBA", "033"));
+  });
+
+  it("switches to Kora's code when the account holder is the same", async () => {
+    await useBank("OPAY 3", "999993");
+    holder = ok({ account_name: "SHOP, Ada" });
+    const id = await ask(200_000);
+    await sendWithdrawal(id, ADMIN);
+    expect(paidTo()).toEqual(["305"]);
+    expect(await bank()).toEqual(["Opay", "305"]);
+    await checkWithdrawal(id);
+    expect((await withdrawal(id)).status).toBe("COMPLETED");
+  });
+
+  it.each([
+    ["someone else owns that account", "OPAY 3", ok({ account_name: "BOLA TRADERS" })],
+    ["Kora can't find the account", "OPAY 3", null],
+    ["no bank has that name", "Lost Bank", ok({ account_name: "ADA SHOP" })],
+  ])("sends nothing when %s", async (_why, name, answer) => {
+    await useBank(name, "999993");
+    holder = answer;
+    const id = await ask(200_000);
+    await expect(sendWithdrawal(id, ADMIN)).rejects.toThrow(/out of date/);
+    expect(paidTo()).toEqual([]);
+    expect(await bank()).toEqual([name, "999993"]);
+    expect((await withdrawal(id)).status).toBe("REQUESTED");
+    await rejectWithdrawal(id, "Add the account again");
+  });
+
+  it("leaves codes Kora knows alone", async () => {
+    const id = await ask(200_000);
+    await sendWithdrawal(id, ADMIN);
+    expect(paidTo()).toEqual(["033"]);
+    expect(sent("/misc/banks/resolve")).toHaveLength(0);
+    await checkWithdrawal(id);
   });
 });
 

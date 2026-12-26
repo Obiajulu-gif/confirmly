@@ -8,6 +8,7 @@ import { prisma, type TxClient } from "@/lib/db";
 import { defer } from "@/lib/defer";
 import { sendEmail, withdrawalPaidEmail } from "@/lib/email";
 import { env } from "@/lib/env";
+import { getKoraBanks, resolveKoraAccount } from "@/lib/kora/banks";
 import {
   findPayout,
   findRefund,
@@ -134,6 +135,47 @@ export async function autoSendWithdrawal(withdrawalId: string): Promise<void> {
   }
 }
 
+const lettersOnly = (name: string) => name.toLowerCase().replace(/[^a-z]/g, "");
+const sameWords = (a: string, b: string) => {
+  const words = (v: string) => v.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).sort().join(" ");
+  return words(a) === words(b);
+};
+
+/**
+ * The bank code to pay. Accounts saved before Kora hold codes from the previous
+ * provider's bank list, which Kora can refuse. Those are switched to Kora's own
+ * code, but only when Kora names the same account holder at that bank.
+ */
+async function payoutBankCode(
+  profile: { id: string; bankCode: string; bankName: string; accountName: string },
+  accountNumber: string
+): Promise<string> {
+  const banks = await getKoraBanks().catch(() => null);
+  // Without the list, try the saved code: Kora still refuses a wrong one.
+  if (!banks?.length || banks.some((b) => b.code === profile.bankCode)) return profile.bankCode;
+
+  // Old lists number some banks, e.g. "OPAY 3".
+  const matches = banks.filter((b) => lettersOnly(b.name) === lettersOnly(profile.bankName));
+  const bank = matches.length === 1 ? matches[0] : undefined;
+  if (bank) {
+    const check = await resolveKoraAccount(accountNumber, bank.code);
+    if (check.status === "PROVIDER_ERROR") {
+      throw new TransferError("The bank account couldn't be checked just now. Try again shortly.");
+    }
+    if (check.status === "VALIDATED" && sameWords(check.accountName ?? "", profile.accountName)) {
+      await prisma.merchantPaymentProfile.update({
+        where: { id: profile.id },
+        data: { bankCode: bank.code, bankName: bank.name },
+      });
+      logger.info("payout bank code updated", { profileId: profile.id, bank: bank.name });
+      return bank.code;
+    }
+  }
+  throw new TransferError(
+    "The saved bank account is out of date. Reject this request, then ask the merchant to add their bank account again."
+  );
+}
+
 /** Sends a requested withdrawal to the merchant's bank. */
 export async function sendWithdrawal(withdrawalId: string, adminEmail: string): Promise<void> {
   const withdrawal = await prisma.withdrawal.findUnique({
@@ -161,6 +203,10 @@ export async function sendWithdrawal(withdrawalId: string, adminEmail: string): 
   }
   const accountNumber = decryptString(profile.accountNumberEnc);
   const payoutKobo = withdrawal.amountKobo - withdrawal.feeKobo;
+  const bankCode = await payoutBankCode(
+    { ...profile, accountName: profile.accountName },
+    accountNumber
+  );
 
   await prisma.$transaction(async (tx) => {
     await lockBusiness(tx, withdrawal.businessId);
@@ -197,7 +243,7 @@ export async function sendWithdrawal(withdrawalId: string, adminEmail: string): 
   const outcome = await sendPayout({
     reference: withdrawal.reference,
     amountKobo: payoutKobo,
-    bankCode: profile.bankCode,
+    bankCode,
     accountNumber,
     accountName: profile.accountName,
     email: withdrawal.requestedBy.email,
