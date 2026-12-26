@@ -11,6 +11,7 @@ import {
   suspendBranch,
 } from "@/lib/business/service";
 import { BIZ_AUDIT, recordBusinessAudit } from "@/lib/business/audit";
+import { codeFromName, isStoreIdentityTaken } from "@/lib/merchants/store-code";
 
 const branchSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -37,26 +38,13 @@ function slugify(value: string): string {
       .slice(0, 55) || "branch"
   );
 }
-function codeFrom(value: string): string {
-  return (
-    value
-      .normalize("NFKD")
-      .replace(/[^\p{L}\p{N}]/gu, "")
-      .toUpperCase()
-      .slice(0, 18) || "BRANCH"
-  );
-}
 async function uniqueIdentity(name: string) {
   const baseSlug = slugify(name);
-  const baseCode = codeFrom(name);
+  const baseCode = codeFromName(name);
   for (let i = 0; i < 50; i++) {
     const slug = `${baseSlug}${i === 0 ? "" : `-${i + 1}`}`.slice(0, 64);
     const storeCode = `${baseCode}${i === 0 ? "" : String(i + 1)}`.slice(0, 24);
-    const existing = await prisma.merchant.findFirst({
-      where: { OR: [{ slug }, { storeCode }] },
-      select: { id: true },
-    });
-    if (!existing) return { slug, storeCode };
+    if (!(await isStoreIdentityTaken(slug, storeCode))) return { slug, storeCode };
   }
   throw new Error("Could not generate a unique branch identity");
 }

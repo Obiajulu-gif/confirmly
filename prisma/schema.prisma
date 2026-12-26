@@ -384,8 +384,19 @@ model Merchant {
   issues            OrderIssue[]
   reviews           Review[]
   logoAsset         MerchantImageAsset?
+  codeAliases       StoreCodeAlias[]
 
   @@index([businessId, active])
+}
+
+/// Codes a store used before it was renamed. They keep working for good.
+model StoreCodeAlias {
+  code       String   @id
+  merchantId String
+  merchant   Merchant @relation(fields: [merchantId], references: [id], onDelete: Cascade)
+  createdAt  DateTime @default(now())
+
+  @@index([merchantId])
 }
 
 /**

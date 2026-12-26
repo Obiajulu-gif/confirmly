@@ -11,6 +11,7 @@ import {
   sessionCookieOptions,
 } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { codeFromName, isStoreIdentityTaken } from "@/lib/merchants/store-code";
 
 const storeSchema = z.object({
   name: z.string().trim().min(2).max(100),
@@ -36,30 +37,16 @@ function slugify(value: string): string {
     .slice(0, 55) || "store";
 }
 
-function codeFrom(value: string): string {
-  return (
-    value
-      .normalize("NFKD")
-      .replace(/[^\p{L}\p{N}]/gu, "")
-      .toUpperCase()
-      .slice(0, 18) || "STORE"
-  );
-}
-
 async function uniqueStoreIdentity(name: string) {
   const baseSlug = slugify(name);
-  const baseCode = codeFrom(name);
+  const baseCode = codeFromName(name);
 
   for (let attempt = 0; attempt < 50; attempt++) {
     const suffix = attempt === 0 ? "" : `-${attempt + 1}`;
     const codeSuffix = attempt === 0 ? "" : String(attempt + 1);
     const slug = `${baseSlug}${suffix}`.slice(0, 64);
     const storeCode = `${baseCode}${codeSuffix}`.slice(0, 24);
-    const existing = await prisma.merchant.findFirst({
-      where: { OR: [{ slug }, { storeCode }] },
-      select: { id: true },
-    });
-    if (!existing) return { slug, storeCode };
+    if (!(await isStoreIdentityTaken(slug, storeCode))) return { slug, storeCode };
   }
 
   throw new Error("Could not generate a unique store identity");

@@ -6,10 +6,14 @@ import { requireBranchAccess } from "@/lib/authz/business-access";
 import { can } from "@/lib/authz/policy";
 import { BIZ_AUDIT, recordBusinessAudit } from "@/lib/business/audit";
 import { prisma } from "@/lib/db";
+import { changeStoreCode } from "@/lib/merchants/store-code";
+import { sharedRateLimit } from "@/lib/shared-rate-limit";
 
 export interface StoreNameState {
   error: string | null;
   ok: boolean;
+  /** The store code after saving. */
+  storeCode?: string;
 }
 
 const nameSchema = z
@@ -25,8 +29,8 @@ const nameSchema = z
   );
 
 /**
- * Renames one store. The store code, link and QR codes stay the same, and so
- * does the registered business name that admins compare with bank accounts.
+ * Renames one store and gives it a matching store code. Old codes keep working.
+ * The registered business name that admins compare with bank accounts stays.
  */
 export async function saveStoreNameAction(
   _prev: StoreNameState,
@@ -43,23 +47,36 @@ export async function saveStoreNameAction(
   }
   const name = parsed.data;
 
-  await prisma.$transaction(async (tx) => {
+  // Each rename keeps a code for good, so nobody can collect them.
+  const limited = await sharedRateLimit(`rename-store:${storeId}`, {
+    limit: 10,
+    windowMs: 24 * 60 * 60_000,
+  });
+  if (!limited.ok) {
+    return { error: "You've changed this name a lot today. Try again tomorrow.", ok: false };
+  }
+
+  const storeCode = await prisma.$transaction(async (tx) => {
+    // One change at a time per store, so a double click can't use two codes.
+    await tx.$queryRaw`SELECT id FROM "Merchant" WHERE id = ${storeId} FOR UPDATE`;
     const store = await tx.merchant.findUniqueOrThrow({
       where: { id: storeId },
-      select: { name: true },
+      select: { id: true, name: true, storeCode: true },
     });
-    if (store.name === name) return;
+    const code = await changeStoreCode(tx, store, name);
+    if (store.name === name && store.storeCode === code) return code;
     await tx.merchant.update({ where: { id: storeId }, data: { name } });
     await recordBusinessAudit({
       businessId: session.businessId,
       event: BIZ_AUDIT.STORE_RENAMED,
       actorUserId: session.userId,
       branchId: storeId,
-      metadata: { from: store.name, to: name },
+      metadata: { from: store.name, to: name, oldCode: store.storeCode, newCode: code },
       tx,
     });
-  });
+    return code;
+  }, { maxWait: 10_000, timeout: 30_000 });
 
   revalidatePath("/", "layout");
-  return { error: null, ok: true };
+  return { error: null, ok: true, storeCode };
 }

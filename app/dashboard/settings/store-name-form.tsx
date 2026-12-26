@@ -2,10 +2,10 @@
 
 import { startTransition, useActionState } from "react";
 import { Button, Input } from "@/components/ui";
-import { saveStoreNameAction } from "./actions";
+import { saveStoreNameAction, type StoreNameState } from "./actions";
 
 export function StoreNameForm({ storeId, name }: { storeId: string; name: string }) {
-  const [state, action, pending] = useActionState(saveStoreNameAction, {
+  const [state, action, pending] = useActionState<StoreNameState, FormData>(saveStoreNameAction, {
     error: null,
     ok: false,
   });
@@ -32,7 +32,7 @@ export function StoreNameForm({ storeId, name }: { storeId: string; name: string
         autoComplete="organization"
       />
       <p className="text-xs text-ink-500">
-        Customers see this name. Your store code and links stay the same.
+        Your store code changes to match. Old codes, links and QR codes still work.
       </p>
       {state.error ? (
         <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
@@ -41,7 +41,7 @@ export function StoreNameForm({ storeId, name }: { storeId: string; name: string
       ) : null}
       {state.ok ? (
         <p className="text-sm text-emerald-700" role="status">
-          Store name saved.
+          Saved. Your store code is {state.storeCode}.
         </p>
       ) : null}
       <Button type="submit" disabled={pending}>

@@ -264,9 +264,8 @@ const stores: SeedStore[] = [
 async function seedStore(input: SeedStore) {
   const merchant = await prisma.merchant.upsert({
     where: { slug: input.slug },
+    // Not the name or code: this runs on every release, and owners can rename.
     update: {
-      name: input.name,
-      storeCode: input.storeCode,
       category: input.category,
       description: input.description,
       active: true,

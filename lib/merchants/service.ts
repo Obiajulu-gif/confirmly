@@ -1,6 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { encryptString, maskAccountNumber } from "@/lib/crypto";
+import { isStoreIdentityTaken } from "@/lib/merchants/store-code";
 import { recordAudit } from "@/lib/orders/audit";
 import { validateSettlementAccount as resolveAccountWithProvider } from "@/lib/payments/gateway";
 
@@ -51,11 +52,7 @@ export async function createBusinessForUser(
   let slug = baseSlug;
   let storeCode = deriveStoreCode(baseSlug);
   for (let i = 2; i <= 20; i++) {
-    const clash = await prisma.merchant.findFirst({
-      where: { OR: [{ slug }, { storeCode }] },
-      select: { id: true },
-    });
-    if (!clash) break;
+    if (!(await isStoreIdentityTaken(slug, storeCode))) break;
     slug = `${baseSlug}-${i}`;
     storeCode = deriveStoreCode(slug);
   }

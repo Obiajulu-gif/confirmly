@@ -3,6 +3,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import type { IssueCategory } from "@prisma/client";
 import { prisma } from "@/lib/db";
+import { findActiveStoreByCode } from "@/lib/merchants/store-code";
 import { logger } from "@/lib/logger";
 import { calculateOrderTotal, formatNaira } from "@/lib/money";
 import { generateOrderReference } from "@/lib/references";
@@ -94,12 +95,7 @@ export async function processInboundMessage(
       ? await prisma.merchant.findFirst({
           where: { id: storeInteractiveId, active: true },
         })
-      : await prisma.merchant.findFirst({
-          where: {
-            storeCode: storeMatch![1]!.replace(/-/g, "").toUpperCase(),
-            active: true,
-          },
-        });
+      : await findActiveStoreByCode(storeMatch![1]!);
     if (!merchant) {
       await sendUnscoped(message.from, {
         kind: "text",
@@ -683,11 +679,8 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
 
   switch (intent.intent) {
     case "SELECT_MERCHANT": {
-      const code = intent.merchantCode?.replace(/-/g, "").toUpperCase();
-      const target = code
-        ? await prisma.merchant.findFirst({
-            where: { storeCode: code, active: true },
-          })
+      const target = intent.merchantCode
+        ? await findActiveStoreByCode(intent.merchantCode)
         : null;
       if (!target) {
         await reply(
