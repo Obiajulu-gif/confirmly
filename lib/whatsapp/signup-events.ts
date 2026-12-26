@@ -5,9 +5,9 @@
 
 /**
  * Shows the "Connect it" link at the end of sign-up. Meta approved the app on
- * 25 December 2026; set to true once one real merchant number has connected.
+ * 25 December 2026 and the first real merchant number connected the day after.
  */
-export const CONNECT_OPEN_TO_ALL = false;
+export const CONNECT_OPEN_TO_ALL = true;
 
 export interface SignupEvent {
   event?: string;

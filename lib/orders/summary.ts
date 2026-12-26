@@ -108,7 +108,12 @@ export const SCREENSHOT_POLICY_TEXT = [
   "Checking yours now…",
 ].join("\n");
 
-export const HELP_TEXT = [
+/** `ownNumber`: the chat is on a store's own number, so there is no other store. */
+export function helpText(ownNumber: boolean): string {
+  return HELP_LINES.filter((line) => !ownNumber || !line.startsWith("*stores*")).join("\n");
+}
+
+const HELP_LINES = [
   "Just type what you want, like _2 black polo shirts, large, deliver to Yaba_.",
   "",
   "Or reply with:",
@@ -120,4 +125,4 @@ export const HELP_TEXT = [
   "*cancel* to cancel your order",
   "*stores* to change store",
   "*human* to talk to a person",
-].join("\n");
+];

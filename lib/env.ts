@@ -79,7 +79,16 @@ const envSchema = z.object({
     .string()
     .url()
     .default("https://integrate.api.nvidia.com/v1"),
-  NVIDIA_ORDER_MODEL: z.string().default("nvidia/nemotron-3-nano-30b-a3b"),
+  /**
+   * NVIDIA retires models: nemotron-3-nano stopped answering on 1 September
+   * 2026, so a leftover setting naming it is moved to its replacement.
+   */
+  NVIDIA_ORDER_MODEL: z
+    .string()
+    .default("nvidia/nemotron-3.5-lightning-30b-a3b")
+    .transform((model) =>
+      model === "nvidia/nemotron-3-nano-30b-a3b" ? "nvidia/nemotron-3.5-lightning-30b-a3b" : model
+    ),
 
   // Product-image generation (NVIDIA-hosted FLUX.1-dev).
   // NOTE: flux.1-schnell's hosted function hangs indefinitely for this account

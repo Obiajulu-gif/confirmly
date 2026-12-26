@@ -2,6 +2,7 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { sendText } from "@/lib/whatsapp/client";
+import { withCustomerSender } from "@/lib/whatsapp/credentials";
 
 /** Give up after this many attempts so a permanently-failing send can't loop. */
 const MAX_RETRIES = 3;
@@ -50,7 +51,9 @@ export async function retryFailedOutbound(
         ? (message.payload as Record<string, unknown>)
         : {};
     try {
-      const result = await sendText(message.customer.waId, message.textBody);
+      const { waId } = message.customer;
+      const text = message.textBody;
+      const result = await withCustomerSender(message.merchantId, waId, () => sendText(waId, text));
       await prisma.whatsAppMessage.update({
         where: { id: message.id },
         data: {

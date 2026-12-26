@@ -239,6 +239,12 @@ describe("store location", () => {
   });
   it("finds the point from the address alone, and refuses bad input", async () => {
     expect((await save({ location: "", address: "12 Admiralty Way", phone: "" })).ok).toBe(true);
+    google.mockResolvedValue(Response.json({ status: "ZERO_RESULTS" }));
+    const unpinned = await save({ location: "", address: "Shoble Estate, Ijede Road", phone: "" });
+    expect(unpinned).toMatchObject({ ok: true, note: expect.stringContaining("map") });
+    expect(await prisma.merchant.findUniqueOrThrow({ where: { id: merchantId } })).toMatchObject({
+      address: "Shoble Estate, Ijede Road", storeLatitude: null,
+    });
     expect((await save({ location: "https://example.com/shop", address: "", phone: "" })).error).toContain("find that place");
     expect((await save({ location: "6.6, 3.3", address: "", phone: "call me" })).error).toContain("phone");
   });

@@ -8,8 +8,9 @@ import {
   FlowDecryptionError,
   type EncryptedFlowRequest,
 } from "@/lib/whatsapp/flow-crypto";
+import type { WhatsAppFlowSession } from "@prisma/client";
 import { getValidFlowSession } from "@/lib/whatsapp/flow-session";
-import { resolveFlowScreen, recoveryScreen } from "@/lib/whatsapp/flow-screens";
+import { fitToForm, resolveFlowScreen, recoveryScreen } from "@/lib/whatsapp/flow-screens";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -148,10 +149,11 @@ export async function POST(request: NextRequest) {
   // 7. Validate the flow_token against a stored, unexpired session.
   const flowToken =
     typeof decryptedBody.flow_token === "string" ? decryptedBody.flow_token : "";
+  let session: WhatsAppFlowSession | null = null;
   try {
     // Session lookup can fail on a database outage too. Keep it inside the
     // encrypted recovery boundary instead of leaking a generic HTTP 500.
-    const session = await getValidFlowSession(flowToken);
+    session = await getValidFlowSession(flowToken);
     if (!session) {
       logger.warn("flow endpoint rejected: unknown or expired flow_token");
       return new NextResponse("Flow token invalid", { status: 427 });
@@ -181,7 +183,10 @@ export async function POST(request: NextRequest) {
         ? decryptedBody.screen
         : "START";
     return encrypt(
-      recoveryScreen(from, "Sorry, something went wrong. Please try again.")
+      fitToForm(
+        session,
+        recoveryScreen(from, "Sorry, something went wrong. Please try again.")
+      )
     );
   }
 }

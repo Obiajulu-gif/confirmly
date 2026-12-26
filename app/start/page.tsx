@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, MessageCircle, Store } from "lucide-react";
 import { prisma } from "@/lib/db";
 import { buildWaLink } from "@/lib/orders/onboarding";
-import { resolveWhatsAppPublicNumber } from "@/lib/whatsapp/client";
+import { OWN_NUMBER_SELECT, publicNumberFor } from "@/lib/whatsapp/credentials";
 import { ConfirmlyLogo } from "@/components/logo";
 
 export const dynamic = "force-dynamic";
@@ -22,9 +22,13 @@ export default async function StartOrderPage() {
     where: { active: true },
     orderBy: { createdAt: "asc" },
     take: 24,
+    include: { business: { select: OWN_NUMBER_SELECT } },
   });
   // Resolve the real display number (env value, else Meta lookup) once.
-  const publicNumber = await resolveWhatsAppPublicNumber().catch(() => null);
+  const sharedNumber = await publicNumberFor(null);
+  const numbers = await Promise.all(
+    merchants.map((m) => (m.business?.waStatus === "connected" ? publicNumberFor(m.business) : sharedNumber))
+  );
 
   return (
     <div className="relative flex min-h-screen flex-col overflow-hidden bg-night-900 text-white">
@@ -65,8 +69,8 @@ export default async function StartOrderPage() {
           </p>
 
           <div className="mt-6 grid gap-3 sm:grid-cols-2">
-            {merchants.map((m) => {
-              const waLink = buildWaLink(m.storeCode, publicNumber);
+            {merchants.map((m, i) => {
+              const waLink = buildWaLink(m.storeCode, numbers[i]);
               const card = (
                 <>
                   <div className="flex items-start justify-between">

@@ -5,6 +5,7 @@ import { reconcilePendingPayments } from "@/lib/payments/service";
 import { reconcileKoraTransfers } from "@/lib/payments/kora-transfers";
 import { AUDIT, recordAudit } from "@/lib/orders/audit";
 import { deleteExpiredRateLimits } from "@/lib/shared-rate-limit";
+import { ensureAllNumberFlows } from "@/lib/whatsapp/number-flow";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -36,13 +37,14 @@ export async function POST(request: NextRequest) {
   const result = await reconcilePendingPayments(2);
   const transfers = await reconcileKoraTransfers().catch(() => null);
   await deleteExpiredRateLimits().catch(() => undefined);
+  const orderForms = await ensureAllNumberFlows().catch(() => null);
   await recordAudit({
     merchantId,
     event: AUDIT.RECONCILIATION_RUN,
     actor: "SYSTEM",
-    metadata: { ...result, transfers },
+    metadata: { ...result, transfers, orderForms },
   });
-  return NextResponse.json({ ok: true, ...result });
+  return NextResponse.json({ ok: true, ...result, orderForms });
 }
 
 /** Vercel cron uses GET. */

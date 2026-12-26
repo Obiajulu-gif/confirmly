@@ -4,6 +4,8 @@ import { prisma } from "@/lib/db";
 import { env, requireEnv } from "@/lib/env";
 import { encryptString } from "@/lib/crypto";
 import { logger } from "@/lib/logger";
+import { defer } from "@/lib/defer";
+import { ensureBusinessFlow } from "@/lib/whatsapp/number-flow";
 
 /**
  * WhatsApp Embedded Signup — server side.
@@ -202,6 +204,9 @@ export async function connectBusinessNumber(
     businessId,
     phoneNumberId: input.phoneNumberId,
   });
+
+  // Give the number the same order form the shared number has.
+  defer(() => ensureBusinessFlow(input.phoneNumberId).then(() => undefined));
 
   return { status: "connected", displayNumber };
 }

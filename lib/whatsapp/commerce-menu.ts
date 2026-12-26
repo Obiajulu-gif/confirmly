@@ -28,6 +28,8 @@ import {
   hashFlowToken,
   readFlowState,
 } from "@/lib/whatsapp/flow-session";
+import { currentWaCreds, storeScope } from "@/lib/whatsapp/context";
+import { onlyStoreOnThisNumber } from "@/lib/whatsapp/credentials";
 import type { ParsedInboundMessage } from "@/lib/whatsapp/types";
 
 const DIRECTORY_COMMAND =
@@ -71,7 +73,7 @@ function decodeLabel(value: string): string | null {
 
 async function sendStoreDirectory(waId: string): Promise<void> {
   const stores = await prisma.merchant.findMany({
-    where: { active: true },
+    where: storeScope(),
     orderBy: { name: "asc" },
     take: 10,
     select: {
@@ -90,7 +92,9 @@ async function sendStoreDirectory(waId: string): Promise<void> {
 
   await sendList(
     waId,
-    'Welcome to Confirmly. Choose a store, or type "find <name>".',
+    currentWaCreds()?.businessId
+      ? "Welcome! Choose a branch to start."
+      : 'Welcome to Confirmly. Choose a store, or type "find <name>".',
     "Browse stores",
     stores.map((store) => ({
       id: `store:${store.id}`,
@@ -114,7 +118,7 @@ async function presentOrderEntry(waId: string): Promise<void> {
 /** Ranks active stores against a free-text query (name / category / code). */
 async function searchStores(query: string) {
   const stores = await prisma.merchant.findMany({
-    where: { active: true },
+    where: storeScope(),
     select: {
       id: true,
       name: true,
@@ -231,10 +235,13 @@ async function sendProductSearchResults(
 
 async function upsertStoreContext(
   message: ParsedInboundMessage,
-  merchantId: string
+  merchantId: string,
+  // False when the customer didn't pick the store: the message itself is still
+  // to be handled, and recording it here would make the engine see a repeat.
+  picked = true
 ): Promise<StoreContext | null> {
   const merchant = await prisma.merchant.findFirst({
-    where: { id: merchantId, active: true },
+    where: { id: merchantId, ...storeScope() },
     select: { id: true, name: true, category: true, storeCode: true },
   });
   if (!merchant) return null;
@@ -277,8 +284,7 @@ async function upsertStoreContext(
     // resume automation and clear any stale pending question.
     update: {
       lastInboundAt: message.timestamp,
-      automationMode: "AUTO",
-      pendingQuestion: null,
+      ...(picked ? { automationMode: "AUTO", pendingQuestion: null } : {}),
     },
     create: {
       merchantId: merchant.id,
@@ -288,6 +294,10 @@ async function upsertStoreContext(
       lastInboundAt: message.timestamp,
     },
   });
+
+  if (!picked) {
+    return { merchant, customerId: customer.id, conversationId: conversation.id };
+  }
 
   await prisma.whatsAppMessage
     .create({
@@ -332,7 +342,7 @@ async function contextForWaId(waId: string): Promise<StoreContext | null> {
   if (!session?.activeMerchantId) return null;
 
   const merchant = await prisma.merchant.findFirst({
-    where: { id: session.activeMerchantId, active: true },
+    where: { id: session.activeMerchantId, ...storeScope() },
     select: { id: true, name: true, category: true, storeCode: true },
   });
   if (!merchant) return null;
@@ -358,6 +368,17 @@ async function contextForWaId(waId: string): Promise<StoreContext | null> {
     customerId: customer.id,
     conversationId: conversation.id,
   };
+}
+
+/** "Change store" row; nothing on a number that has only one store. */
+async function changeStoreRow(): Promise<ListRow[]> {
+  if (await onlyStoreOnThisNumber()) return [];
+  return [
+    {
+      id: "commerce:change_store",
+      title: currentWaCreds()?.businessId ? "Change branch" : "Change store",
+    },
+  ];
 }
 
 async function sendCatalogue(
@@ -403,7 +424,7 @@ async function sendCatalogue(
       `${context.merchant.name} has no available products right now.`,
       "Choose action",
       [
-        { id: "commerce:change_store", title: "Change store" },
+        ...(await changeStoreRow()),
         { id: "talk_merchant", title: "Talk to the store" },
       ]
     );
@@ -434,7 +455,7 @@ async function sendCatalogue(
       title: category,
       description: `${products.filter((product) => product.category === category).length} products`,
     })),
-    { id: "commerce:change_store", title: "Change store" },
+    ...(await changeStoreRow()),
   ];
 
   await sendList(
@@ -625,9 +646,11 @@ async function sendLocationOptions(
  * shipment (or a specific order ref). Refreshes GIGL tracking best-effort.
  */
 async function handleTrack(waId: string, ref: string | null): Promise<void> {
+  const businessId = currentWaCreds()?.businessId;
   const order = await prisma.order.findFirst({
     where: {
       customer: { waId },
+      ...(businessId ? { merchant: { businessId } } : {}),
       shipment: { isNot: null },
       ...(ref ? { reference: { equals: ref, mode: "insensitive" } } : {}),
     },
@@ -970,7 +993,11 @@ export async function preprocessCommerceMessage(
     return { handled: true };
   }
 
-  const context = await contextForWaId(message.from);
+  let context = await contextForWaId(message.from);
+  if (!context) {
+    const only = await onlyStoreOnThisNumber();
+    if (only) context = await upsertStoreContext(message, only.id, false);
+  }
 
   if (interactiveId === "commerce:menu") {
     if (context) await sendCatalogue(message.from, context);

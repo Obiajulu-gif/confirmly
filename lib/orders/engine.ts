@@ -24,13 +24,15 @@ import {
   recentPin,
 } from "@/lib/orders/distance-delivery";
 import { sendToCustomer } from "@/lib/orders/outbound";
+import { currentWaCreds, storeScope } from "@/lib/whatsapp/context";
+import { onlyStoreOnThisNumber } from "@/lib/whatsapp/credentials";
 import { addressLookupConfigured, findPlace, saveCustomerPlace } from "@/lib/geo";
 import { GIGL_ZONE_ID, GIGL_ZONE_LABEL } from "@/lib/gigl/map";
 import { courierAvailable, quoteCourierForCustomer } from "@/lib/gigl/service";
 import {
   buildOrderSummaryText,
   buildPaymentLinkText,
-  HELP_TEXT,
+  helpText,
   SCREENSHOT_POLICY_TEXT,
 } from "@/lib/orders/summary";
 import {
@@ -92,12 +94,12 @@ export async function processInboundMessage(
   if (storeMatch?.[1] || storeInteractiveId) {
     const merchant = storeInteractiveId
       ? await prisma.merchant.findFirst({
-          where: { id: storeInteractiveId, active: true },
+          where: { id: storeInteractiveId, ...storeScope() },
         })
       : await prisma.merchant.findFirst({
           where: {
             storeCode: storeMatch![1]!.replace(/-/g, "").toUpperCase(),
-            active: true,
+            ...storeScope(),
           },
         });
     if (!merchant) {
@@ -118,11 +120,18 @@ export async function processInboundMessage(
   }
 
   // No active store yet: the customer must choose before ordering.
-  const activeMerchant = session.activeMerchantId
-    ? await prisma.merchant.findFirst({
-        where: { id: session.activeMerchantId, active: true },
-      })
-    : null;
+  const activeMerchant =
+    (session.activeMerchantId
+      ? await prisma.merchant.findFirst({
+          where: { id: session.activeMerchantId, ...storeScope() },
+        })
+      : null) ?? (await onlyStoreOnThisNumber());
+  if (activeMerchant && activeMerchant.id !== session.activeMerchantId) {
+    await prisma.waSession.update({
+      where: { id: session.id },
+      data: { activeMerchantId: activeMerchant.id },
+    });
+  }
   if (!activeMerchant) {
     if (session.activeMerchantId) {
       await prisma.waSession.update({
@@ -132,7 +141,9 @@ export async function processInboundMessage(
     }
     await sendUnscoped(message.from, {
       kind: "text",
-      text: "Welcome to Confirmly. Choose a store below, or send its code (e.g. START ADASTYLES).",
+      text: currentWaCreds()?.businessId
+        ? "Welcome! Choose a branch below to start."
+        : "Welcome to Confirmly. Choose a store below, or send its code (e.g. START ADASTYLES).",
     });
     await sendStoreList(message.from);
     return;
@@ -190,7 +201,9 @@ async function selectStore(
     customer,
     conversationId: conversation.id,
     kind: "text",
-    text: `You're now shopping with *${merchant.name}*. ${teaser}\n\nReply "stores" anytime to switch shops, or "help" for options.`,
+    text: currentWaCreds()?.businessId
+      ? `Welcome to *${merchant.name}*! ${teaser}\n\nReply "help" for options.`
+      : `You're now shopping with *${merchant.name}*. ${teaser}\n\nReply "stores" anytime to switch shops, or "help" for options.`,
   });
 
   // Conversational onboarding: collect whatever the profile is missing,
@@ -269,7 +282,7 @@ function looksLikeName(text: string): boolean {
 /** Interactive list of active stores (sent before any store is selected). */
 async function sendStoreList(waId: string): Promise<void> {
   const merchants = await prisma.merchant.findMany({
-    where: { active: true },
+    where: storeScope(),
     orderBy: { createdAt: "asc" },
     take: 10,
   });
@@ -518,7 +531,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
     return;
   }
   if (COMMAND_HELP.test(trimmed)) {
-    await reply(ctx, HELP_TEXT);
+    await reply(ctx, helpText(Boolean(currentWaCreds()?.businessId)));
     return;
   }
   if (COMMAND_CHECK_PAYMENT.test(trimmed)) {
@@ -686,7 +699,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
       const code = intent.merchantCode?.replace(/-/g, "").toUpperCase();
       const target = code
         ? await prisma.merchant.findFirst({
-            where: { storeCode: code, active: true },
+            where: { storeCode: code, ...storeScope() },
           })
         : null;
       if (!target) {
@@ -726,7 +739,7 @@ async function handleText(ctx: EngineContext, text: string): Promise<void> {
     case "OTHER":
       await reply(
         ctx,
-        `I can help you order from this shop. ${HELP_TEXT}`
+        `I can help you order from this shop. ${helpText(Boolean(currentWaCreds()?.businessId))}`
       );
       return;
     case "PLACE_ORDER":

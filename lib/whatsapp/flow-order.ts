@@ -45,6 +45,9 @@ export async function finalizeFlowOrder(
     ...(state.onboardingName ? { name: state.onboardingName } : {}),
     ...(state.onboardingEmail ? { email: state.onboardingEmail } : {}),
     ...(state.referralCode ? { referralCode: state.referralCode } : {}),
+    ...(state.senderPhoneNumberId !== undefined
+      ? { waPhoneNumberId: state.senderPhoneNumberId }
+      : {}),
   };
   const customer = await prisma.customer.upsert({
     where: { merchantId_waId: { merchantId, waId } },

@@ -1,7 +1,7 @@
 import "server-only";
 import { prisma } from "@/lib/db";
 import { buildWaLink } from "@/lib/orders/onboarding";
-import { resolveWhatsAppPublicNumber } from "@/lib/whatsapp/client";
+import { OWN_NUMBER_SELECT, publicNumberFor } from "@/lib/whatsapp/credentials";
 
 /**
  * Public store directory — the storefront view of every live branch, shared by
@@ -52,6 +52,7 @@ export async function getPublicStores(
       logoUrl: true,
       stateRegion: true,
       createdAt: true,
+      business: { select: OWN_NUMBER_SELECT },
       products: {
         where: { active: true, imageStatus: "READY", imageUrl: { not: null } },
         orderBy: { updatedAt: "desc" },
@@ -63,18 +64,24 @@ export async function getPublicStores(
   });
   if (merchants.length === 0) return [];
 
-  const [ratings, publicNumber] = await Promise.all([
+  const [ratings, sharedNumber] = await Promise.all([
     prisma.review.groupBy({
       by: ["merchantId"],
       where: { merchantId: { in: merchants.map((m) => m.id) } },
       _avg: { rating: true },
       _count: { _all: true },
     }),
-    resolveWhatsAppPublicNumber().catch(() => null),
+    publicNumberFor(null),
   ]);
   const ratingBy = new Map(ratings.map((r) => [r.merchantId, r]));
 
-  return merchants.map((m) => {
+  const numbers = await Promise.all(
+    merchants.map((m) =>
+      m.business?.waStatus === "connected" ? publicNumberFor(m.business) : sharedNumber
+    )
+  );
+
+  return merchants.map((m, i) => {
     const r = ratingBy.get(m.id);
     return {
       id: m.id,
@@ -88,7 +95,7 @@ export async function getPublicStores(
       productCount: m._count.products,
       rating: r?._avg.rating ?? null,
       reviewCount: r?._count._all ?? 0,
-      waLink: buildWaLink(m.storeCode, publicNumber),
+      waLink: buildWaLink(m.storeCode, numbers[i]),
       joinedAt: m.createdAt.toISOString(),
     };
   });

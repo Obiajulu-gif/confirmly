@@ -11,6 +11,7 @@ import {
   type InteractiveButton,
   type ListRow,
 } from "@/lib/whatsapp/client";
+import { withCustomerSender } from "@/lib/whatsapp/credentials";
 import type { Customer } from "@prisma/client";
 
 export interface OutboundInput {
@@ -30,6 +31,10 @@ export interface OutboundInput {
  * dashboard transcript still works.
  */
 export async function sendToCustomer(input: OutboundInput): Promise<string> {
+  return withCustomerSender(input.merchantId, input.customer.waId, () => send(input));
+}
+
+async function send(input: OutboundInput): Promise<string> {
   const messageType = input.kind === "text" ? "TEXT" : "INTERACTIVE";
   const payload =
     input.kind === "buttons"

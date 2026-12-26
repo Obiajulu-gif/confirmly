@@ -15,6 +15,7 @@ import { getBusinessSession } from "@/lib/authz/business-access";
 import { getSettlementBanks } from "@/lib/payments/gateway";
 import type { Bank } from "@/lib/payments/types";
 import { embeddedSignupConfigured } from "@/lib/whatsapp/embedded-signup";
+import { OWN_NUMBER_SELECT, publicNumberFor } from "@/lib/whatsapp/credentials";
 import { CONNECT_OPEN_TO_ALL } from "@/lib/whatsapp/signup-events";
 import { ConfirmlyLogo } from "@/components/logo";
 import { SubmitButton } from "@/components/submit-button";
@@ -69,6 +70,7 @@ export default async function OnboardingPage() {
             orderBy: { createdAt: "desc" },
             take: 1,
           },
+          business: { select: OWN_NUMBER_SELECT },
           _count: { select: { products: true, deliveryZones: true } },
         },
       })
@@ -112,7 +114,7 @@ export default async function OnboardingPage() {
       : null;
   const ownerName = splitName(owner?.name ?? "");
   const profile = merchant?.paymentProfiles[0] ?? null;
-  const waNumber = env().WHATSAPP_PUBLIC_NUMBER?.replace(/\D/g, "") ?? "";
+  const waNumber = await publicNumberFor(merchant?.business);
   const waLink =
     merchant && waNumber
       ? `https://wa.me/${waNumber}?text=${encodeURIComponent(`START ${merchant.storeCode}`)}`

@@ -5,10 +5,12 @@
   "routing_model": {
     "START": [
       "ONBOARDING",
-      "SEARCH"
+      "SEARCH",
+      "SHOP"
     ],
     "ONBOARDING": [
-      "SEARCH"
+      "SEARCH",
+      "SHOP"
     ],
     "SEARCH": [
       "SHOP"
@@ -30,6 +32,10 @@
       "title": "Set up your account",
       "terminal": false,
       "data": {
+        "heading": {
+          "type": "string",
+          "__example__": "Welcome to Ada Styles"
+        },
         "has_error": {
           "type": "boolean",
           "__example__": false
@@ -44,7 +50,7 @@
         "children": [
           {
             "type": "TextHeading",
-            "text": "Welcome to Confirmly 👋"
+            "text": "${data.heading}"
           },
           {
             "type": "TextBody",
@@ -101,27 +107,72 @@
       "id": "START",
       "title": "Order on WhatsApp",
       "terminal": false,
+      "data": {
+        "heading": {
+          "type": "string",
+          "__example__": "Welcome to Ada Styles"
+        },
+        "body": {
+          "type": "string",
+          "__example__": "Pick your items and pay without leaving WhatsApp."
+        },
+        "button_label": {
+          "type": "string",
+          "__example__": "Start shopping"
+        },
+        "show_logo": {
+          "type": "boolean",
+          "__example__": false
+        },
+        "show_banner": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "logo": {
+          "type": "string",
+          "__example__": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQImWNgYGBgAAAABQABh6FO1AAAAABJRU5ErkJggg=="
+        }
+      },
       "layout": {
         "type": "SingleColumnLayout",
         "children": [
           {
-            "type": "Image",
-            "src": "__ASSET_BANNER__",
-            "height": 200,
-            "scale-type": "cover",
-            "alt-text": "Confirmly — order from local stores on WhatsApp"
+            "type": "If",
+            "condition": "${data.show_logo}",
+            "then": [
+              {
+                "type": "Image",
+                "src": "${data.logo}",
+                "height": 160,
+                "scale-type": "contain",
+                "alt-text": "Store logo"
+              }
+            ]
+          },
+          {
+            "type": "If",
+            "condition": "${data.show_banner}",
+            "then": [
+              {
+                "type": "Image",
+                "src": "__ASSET_BANNER__",
+                "height": 200,
+                "scale-type": "cover",
+                "alt-text": "Confirmly — order from local stores on WhatsApp"
+              }
+            ]
           },
           {
             "type": "TextHeading",
-            "text": "What do you want to order?"
+            "text": "${data.heading}"
           },
           {
             "type": "TextBody",
-            "text": "Find a store and check out without leaving WhatsApp. Pay securely."
+            "text": "${data.body}"
           },
           {
             "type": "Footer",
-            "label": "Browse stores",
+            "label": "${data.button_label}",
             "on-click-action": {
               "name": "data_exchange",
               "payload": {
@@ -588,6 +639,18 @@
               "description": "Free"
             }
           ]
+        },
+        "show_location_link": {
+          "type": "boolean",
+          "__example__": true
+        },
+        "location_label": {
+          "type": "string",
+          "__example__": "📍 Share my location"
+        },
+        "location_url": {
+          "type": "string",
+          "__example__": "https://www.confirmliy.com/locate/example"
         }
       },
       "layout": {
@@ -604,6 +667,20 @@
               {
                 "type": "TextCaption",
                 "text": "${data.error_message}"
+              }
+            ]
+          },
+          {
+            "type": "If",
+            "condition": "${data.show_location_link}",
+            "then": [
+              {
+                "type": "EmbeddedLink",
+                "text": "${data.location_label}",
+                "on-click-action": {
+                  "name": "open_url",
+                  "url": "${data.location_url}"
+                }
               }
             ]
           },

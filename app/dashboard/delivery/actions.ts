@@ -9,6 +9,8 @@ import { findPlace } from "@/lib/geo";
 export interface StoreLocationState {
   error: string | null;
   ok: boolean;
+  /** Saved, but something is still missing. */
+  note?: string;
 }
 
 const schema = z.object({
@@ -37,8 +39,10 @@ export async function saveStoreLocationAction(
     return { error: parsed.error.issues[0]?.message ?? "Check the form.", ok: false };
   }
   const { location, address, phone } = parsed.data;
+  // The address is what the merchant says it is. The map point is separate: it
+  // comes from the location box, or from the address when that can be found.
   const place = await findPlace(location || address);
-  if (!place) {
+  if (location && !place) {
     return {
       error: "Couldn't find that place. Use your current location while at the store, or paste a full Google Maps link.",
       ok: false,
@@ -47,12 +51,18 @@ export async function saveStoreLocationAction(
   await prisma.merchant.update({
     where: { id: ctx.branchId },
     data: {
-      storeLatitude: place.latitude,
-      storeLongitude: place.longitude,
+      storeLatitude: place?.latitude ?? null,
+      storeLongitude: place?.longitude ?? null,
       address: address || null,
       phoneNumber: phone || null,
     },
   });
   revalidatePath("/dashboard", "layout");
-  return { error: null, ok: true };
+  return {
+    error: null,
+    ok: true,
+    ...(place
+      ? {}
+      : { note: "Add the location on the map too. Delivery by distance and the courier need it." }),
+  };
 }

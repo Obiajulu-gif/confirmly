@@ -34,9 +34,12 @@ const GRAPH_VERSION = "v21.0";
 export function ConnectWhatsAppNumber({
   appId,
   configId,
+  setup,
 }: {
   appId: string;
   configId: string;
+  /** Business details that fill in Meta's form, so the merchant types less. */
+  setup: Record<string, unknown>;
 }) {
   const [state, setState] = useState<State>("idle");
   const [message, setMessage] = useState<string>("");
@@ -131,10 +134,10 @@ export function ConnectWhatsAppNumber({
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
-        extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+        extras: { setup, featureType: "", sessionInfoVersion: "3" },
       }
     );
-  }, [configId]);
+  }, [configId, setup]);
 
   if (state === "done") {
     return <p className="font-medium text-emerald-700">{message} Reload to see it.</p>;

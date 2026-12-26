@@ -26,14 +26,31 @@ export interface WaCreds {
   displayNumber?: string;
 }
 
-const store = new AsyncLocalStorage<WaCreds>();
+const store = new AsyncLocalStorage<{ creds: WaCreds | null }>();
 
-/** Runs `fn` with `creds` bound as the active WhatsApp sender. */
-export function runWithWaCreds<T>(creds: WaCreds, fn: () => T): T {
-  return store.run(creds, fn);
+/**
+ * Runs `fn` with `creds` bound as the active WhatsApp sender. Null binds the
+ * shared Confirmly number on purpose, which is not the same as nothing bound.
+ */
+export function runWithWaCreds<T>(creds: WaCreds | null, fn: () => T): T {
+  return store.run({ creds }, fn);
 }
 
 /** The creds bound by the nearest enclosing runWithWaCreds, or null. */
 export function currentWaCreds(): WaCreds | null {
-  return store.getStore() ?? null;
+  return store.getStore()?.creds ?? null;
+}
+
+/** True once a sender was chosen, even when it is the shared number. */
+export function senderIsBound(): boolean {
+  return store.getStore() !== undefined;
+}
+
+/**
+ * Which stores this chat may show: a business's own number shows only its
+ * stores; the shared number shows every open store.
+ */
+export function storeScope(): { active: true; businessId?: string } {
+  const businessId = currentWaCreds()?.businessId;
+  return { active: true, ...(businessId ? { businessId } : {}) };
 }

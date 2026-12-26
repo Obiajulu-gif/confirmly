@@ -28,6 +28,7 @@ import { addressLookupConfigured, findPlace, saveCustomerPlace } from "@/lib/geo
 import { giglConfigured } from "@/lib/gigl/client";
 import { quoteGiglDelivery } from "@/lib/gigl/service";
 import { GIGL_ZONE_ID, GIGL_ZONE_LABEL } from "@/lib/gigl/map";
+import { locationLink } from "@/lib/whatsapp/locate-link";
 
 /**
  * Server-side resolver for the native ordering Flow. Given the decrypted
@@ -122,7 +123,10 @@ export function recoveryScreen(
   const base = errorFields(message);
   switch (screenId) {
     case "START":
-      return { screen: "START", data: {} };
+      return {
+        screen: "START",
+        data: { ...startDefaults(), body: message, button_label: "Try again" },
+      };
     case "ONBOARDING":
       return buildOnboardingScreen(message);
     case "SHOP":
@@ -136,7 +140,7 @@ export function recoveryScreen(
     case "DELIVERY":
       return {
         screen: "DELIVERY",
-        data: { has_zones: false, zones: [], ...base },
+        data: { has_zones: false, zones: [], ...NO_LOCATION_LINK, ...base },
       };
     case "REVIEW":
       return {
@@ -159,10 +163,11 @@ export function recoveryScreen(
  * product, so tapping a card always advances to a shop that has something to
  * sell (the NavigationList screen can't display an inline "no items" error).
  */
-async function listEligibleStores() {
+export async function listEligibleStores(businessId?: string) {
   return prisma.merchant.findMany({
     where: {
       active: true,
+      ...(businessId ? { businessId } : {}),
       products: { some: { active: true, stockQuantity: { gt: 0 } } },
     },
     orderBy: { name: "asc" },
@@ -186,9 +191,9 @@ async function storeRows(
 }
 
 async function buildSearchScreen(
-  params: { error?: string } = {}
+  params: { error?: string; businessId?: string } = {}
 ): Promise<FlowScreenResponse> {
-  const stores = await listEligibleStores();
+  const stores = await listEligibleStores(params.businessId);
   const rows = await storeRows(stores);
   return {
     screen: "SEARCH",
@@ -430,11 +435,21 @@ function distinctOptions(values: Array<string | null>): Row[] {
 /** Choice meaning "find the address I typed and price delivery to it". */
 const TYPED_PLACE_ID = "TYPED_PLACE";
 
+/** Choice meaning "price delivery to the location I shared from the link". */
+const SHARED_PIN_ID = "SHARED_PIN";
+
+const NO_LOCATION_LINK = {
+  show_location_link: false,
+  location_label: "Share my location",
+  // Hidden, but WhatsApp still checks that it is a link.
+  location_url: "https://www.confirmliy.com",
+};
+
 // ---- Delivery --------------------------------------------------------------
 
 /**
  * Prices delivery to the customer's last shared pin for this store. The pin is
- * shared in the chat (a Flow can't request one) and read back server-side.
+ * shared in the chat or from the form's location link, and read back server-side.
  */
 async function distanceOption(merchantId: string, waId: string) {
   const [pricing, customer] = await Promise.all([
@@ -500,11 +515,15 @@ async function giglOption(merchantId: string, waId: string, valueKobo: number) {
 
 async function buildDeliveryScreen(
   merchantId: string,
-  waId: string,
+  session: WhatsAppFlowSession,
   error?: string,
   valueKobo = 0,
   note?: string
 ): Promise<FlowScreenResponse> {
+  const { waId } = session;
+  // WhatsApp forms have no location control, so the current form links to a
+  // small page that reads the phone's location and brings the customer back.
+  const link = readFlowState(session).current ? locationLink(session.id) : null;
   const [zones, distance, gigl] = await Promise.all([
     prisma.deliveryZone.findMany({
       where: { merchantId, active: true },
@@ -543,9 +562,22 @@ async function buildDeliveryScreen(
           },
         ]
       : [];
+  const canPriceToPin = distance.enabled || gigl !== null;
+  const hasPin = Boolean((distance.enabled && distance.pin) || gigl?.pin);
+  const sharedPinRows: Row[] =
+    link && canPriceToPin && !hasPin
+      ? [
+          {
+            id: SHARED_PIN_ID,
+            title: "📍 My exact location",
+            description: "Tap Share my location first, then Continue",
+          },
+        ]
+      : [];
   const rows: Row[] = [
     ...distanceRows,
     ...giglRows,
+    ...sharedPinRows,
     ...typedRows,
     ...zones.map((zone) => ({
       id: zone.id,
@@ -558,7 +590,9 @@ async function buildDeliveryScreen(
     : distance.quote && !distance.quote.ok && distance.quote.reason === "out_of_range"
       ? `Your shared location is ${distance.quote.km?.toFixed(1)} km away, which is too far for this store.`
       : !distance.pin
-        ? "Tip: send your location in the chat first to get an exact delivery fee."
+        ? link
+          ? "Tap Share my location to get an exact delivery fee."
+          : "Tip: send your location in the chat first to get an exact delivery fee."
         : undefined;
   // Courier is possible (store has coordinates) but we have no pin to quote
   // against — a Flow can't collect a location, so nudge the customer to share
@@ -567,7 +601,9 @@ async function buildDeliveryScreen(
     gigl && !gigl.quote
       ? gigl.pin
         ? "The courier isn't available for your location. Choose another option."
-        : "To use the courier, send your location in the chat, then open this form again."
+        : link
+          ? "Tap Share my location to use the courier."
+          : "To use the courier, send your location in the chat, then open this form again."
       : undefined;
   const message =
     error ??
@@ -581,6 +617,13 @@ async function buildDeliveryScreen(
     data: {
       has_zones: rows.length > 0,
       zones: rows,
+      ...(link && (canPriceToPin || zones.some((zone) => !isPickupZone(zone.name)))
+        ? {
+            show_location_link: true,
+            location_label: hasPin ? "Change my location" : "Share my location",
+            location_url: link,
+          }
+        : NO_LOCATION_LINK),
       ...errorFields(message),
     },
   };
@@ -660,8 +703,83 @@ async function isNewCustomer(waId: string): Promise<boolean> {
 }
 
 /** The first-time "Set up your account" screen (name · email · referral). */
-function buildOnboardingScreen(error?: string): FlowScreenResponse {
-  return { screen: "ONBOARDING", data: { ...errorFields(error) } };
+function buildOnboardingScreen(error?: string, storeName?: string): FlowScreenResponse {
+  return {
+    screen: "ONBOARDING",
+    data: { heading: `Welcome to ${storeName ?? "Confirmly"} 👋`, ...errorFields(error) },
+  };
+}
+
+/** The name to greet with: the store, else the business, else nobody. */
+function greetingName(state: FlowOrderState): string | undefined {
+  return state.storeName ?? state.businessName;
+}
+
+function startDefaults() {
+  return {
+    heading: "What do you want to order?",
+    body: "Find a store and check out without leaving WhatsApp. Pay securely.",
+    button_label: "Browse stores",
+    show_logo: false,
+    show_banner: true,
+    logo: FLOW_FALLBACK_IMAGE_BASE64,
+  };
+}
+
+/** First screen: greets as the store when the form was sent for one. */
+async function buildStartScreen(state: FlowOrderState): Promise<FlowScreenResponse> {
+  const name = greetingName(state);
+  if (!name) return { screen: "START", data: startDefaults() };
+  const logo = state.merchantId
+    ? (await storeLogos([{ id: state.merchantId, name }])).get(state.merchantId)
+    : undefined;
+  return {
+    screen: "START",
+    data: {
+      ...startDefaults(),
+      heading: `Welcome to ${name}`,
+      body: "Pick your items and pay without leaving WhatsApp.",
+      button_label: state.merchantId ? "Start shopping" : "Choose a branch",
+      show_logo: Boolean(logo),
+      show_banner: false,
+      logo: logo ?? FLOW_FALLBACK_IMAGE_BASE64,
+    },
+  };
+}
+
+/** After START or ONBOARDING: into the chosen store, else the store list. */
+async function enterShopping(
+  session: WhatsAppFlowSession,
+  state: FlowOrderState
+): Promise<FlowScreenResponse> {
+  // The older form has no route from here into SHOP.
+  if (state.current && state.merchantId && state.storeName) {
+    return openStore(session, state, { id: state.merchantId, name: state.storeName });
+  }
+  await updateFlowSession(session.id, { state, currentScreen: "SEARCH" });
+  return buildSearchScreen({ businessId: state.businessId });
+}
+
+async function openStore(
+  session: WhatsAppFlowSession,
+  state: FlowOrderState,
+  store: { id: string; name: string }
+): Promise<FlowScreenResponse> {
+  // Record the customer for this store now (with any onboarding profile) so a
+  // first-time user shows up in the backend/admin even before they order.
+  await recordFlowCustomer(store.id, session, state);
+  const nextState: FlowOrderState = {
+    ...state,
+    merchantId: store.id,
+    storeName: store.name,
+    items: [],
+  };
+  await updateFlowSession(session.id, {
+    state: nextState,
+    merchantId: store.id,
+    currentScreen: "SHOP",
+  });
+  return buildShopScreen(store.id, nextState);
 }
 
 async function handleStart(
@@ -677,13 +795,9 @@ async function handleStart(
       state: { ...state, entryPoint: mode },
       currentScreen: "ONBOARDING",
     });
-    return buildOnboardingScreen();
+    return buildOnboardingScreen(undefined, greetingName(state));
   }
-  await updateFlowSession(session.id, {
-    state: { ...state, entryPoint: mode },
-    currentScreen: "SEARCH",
-  });
-  return buildSearchScreen();
+  return enterShopping(session, { ...state, entryPoint: mode });
 }
 
 async function handleOnboarding(
@@ -695,10 +809,10 @@ async function handleOnboarding(
   const email = str(payload, "email").trim();
   const referral = str(payload, "referral").trim();
   if (name.length < 2) {
-    return buildOnboardingScreen("Please enter your name.");
+    return buildOnboardingScreen("Please enter your name.", greetingName(state));
   }
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
-    return buildOnboardingScreen("Please enter a valid email address.");
+    return buildOnboardingScreen("Please enter a valid email address.", greetingName(state));
   }
   // Capture a global lead immediately — this records every completed onboarding
   // even if the customer never picks a store. Best-effort.
@@ -719,16 +833,12 @@ async function handleOnboarding(
       reason: err instanceof Error ? err.message : "unknown",
     });
   }
-  await updateFlowSession(session.id, {
-    state: {
-      ...state,
-      onboardingName: name,
-      onboardingEmail: email,
-      referralCode: referral || null,
-    },
-    currentScreen: "SEARCH",
+  return enterShopping(session, {
+    ...state,
+    onboardingName: name,
+    onboardingEmail: email,
+    referralCode: referral || null,
   });
-  return buildSearchScreen();
 }
 
 /**
@@ -746,6 +856,10 @@ async function recordFlowCustomer(
     ...(state.onboardingName ? { name: state.onboardingName } : {}),
     ...(state.onboardingEmail ? { email: state.onboardingEmail } : {}),
     ...(state.referralCode ? { referralCode: state.referralCode } : {}),
+    // Later messages and the receipt go out from this same chat.
+    ...(state.senderPhoneNumberId !== undefined
+      ? { waPhoneNumberId: state.senderPhoneNumberId }
+      : {}),
   };
   try {
     const customer = await prisma.customer.upsert({
@@ -785,17 +899,20 @@ async function handleSearch(
 ): Promise<FlowScreenResponse> {
   const storeId = str(payload, "store_id");
 
+  const { businessId } = state;
+
   if (storeId === "__none__" || storeId === "__retry__") {
-    return buildSearchScreen();
+    return buildSearchScreen({ businessId });
   }
 
   if (storeId) {
     const merchant = await prisma.merchant.findFirst({
-      where: { id: storeId, active: true },
+      where: { id: storeId, active: true, ...(businessId ? { businessId } : {}) },
       select: { id: true, name: true },
     });
     if (!merchant) {
       return buildSearchScreen({
+        businessId,
         error: "That store is no longer available. Pick another.",
       });
     }
@@ -806,27 +923,14 @@ async function handleSearch(
     });
     if (productCount === 0) {
       return buildSearchScreen({
+        businessId,
         error: `${merchant.name} has no items available right now. Try another store.`,
       });
     }
-    // Record the customer for this store now (with any onboarding profile) so a
-    // first-time user shows up in the backend/admin even before they order.
-    await recordFlowCustomer(merchant.id, session, state);
-    const nextState: FlowOrderState = {
-      ...state,
-      merchantId: merchant.id,
-      storeName: merchant.name,
-      items: [],
-    };
-    await updateFlowSession(session.id, {
-      state: nextState,
-      merchantId: merchant.id,
-      currentScreen: "SHOP",
-    });
-    return buildShopScreen(merchant.id, nextState);
+    return openStore(session, state, merchant);
   }
 
-  return buildSearchScreen();
+  return buildSearchScreen({ businessId });
 }
 
 /**
@@ -897,7 +1001,7 @@ async function handleShop(
       }
       const nextState = { ...state, items, subtotalKobo: cartSubtotalKobo(items) };
       await updateFlowSession(session.id, { state: nextState, currentScreen: "DELIVERY" });
-      return buildDeliveryScreen(merchantId, session.waId, undefined, cartSubtotalKobo(items));
+      return buildDeliveryScreen(merchantId, session, undefined, cartSubtotalKobo(items));
     }
     // Continue shopping (default) — back to the catalogue view.
     const back: FlowOrderState = { ...state, shopMode: "catalogue", selectedProductId: undefined };
@@ -1030,7 +1134,7 @@ async function handleDelivery(
     if (!place) {
       return buildDeliveryScreen(
         state.merchantId,
-        session.waId,
+        session,
         typed
           ? "I couldn't find that address. Add the street and area, or send your location in the chat."
           : "Type the delivery address below.",
@@ -1040,10 +1144,26 @@ async function handleDelivery(
     await saveCustomerPlace(state.merchantId, session.waId, place);
     return buildDeliveryScreen(
       state.merchantId,
-      session.waId,
+      session,
       undefined,
       valueKobo,
       `Found: ${place.label}. Choose how to deliver.`
+    );
+  }
+
+  const customer = await prisma.customer.findUnique({
+    where: { merchantId_waId: { merchantId: state.merchantId, waId: session.waId } },
+    select: { lastLatitude: true, lastLongitude: true, lastLocationLabel: true, lastLocationAt: true },
+  });
+  const pin = recentPin(customer);
+
+  if (choice === SHARED_PIN_ID) {
+    return buildDeliveryScreen(
+      state.merchantId,
+      session,
+      pin ? undefined : "Tap Share my location, allow it, then come back here and tap Continue.",
+      valueKobo,
+      "Location received. Choose how to deliver."
     );
   }
 
@@ -1052,7 +1172,7 @@ async function handleDelivery(
     if (!gigl?.quote || !gigl.pin) {
       return buildDeliveryScreen(
         state.merchantId,
-        session.waId,
+        session,
         "The courier isn't available for your location. Choose another option.",
         valueKobo
       );
@@ -1061,7 +1181,7 @@ async function handleDelivery(
     if (address.length < 5) {
       return buildDeliveryScreen(
         state.merchantId,
-        session.waId,
+        session,
         "Add your house number, street and a landmark.",
         valueKobo
       );
@@ -1087,7 +1207,7 @@ async function handleDelivery(
     if (!distance.enabled || !distance.pin || !distance.quote?.ok) {
       return buildDeliveryScreen(
         state.merchantId,
-        session.waId,
+        session,
         "Please choose an area instead.",
         valueKobo
       );
@@ -1096,7 +1216,7 @@ async function handleDelivery(
     if (address.length < 5) {
       return buildDeliveryScreen(
         state.merchantId,
-        session.waId,
+        session,
         "Add your house number, street and a landmark.",
         valueKobo
       );
@@ -1127,18 +1247,23 @@ async function handleDelivery(
     select: { id: true, name: true, feeKobo: true },
   });
   if (!zone) {
-    return buildDeliveryScreen(state.merchantId, session.waId, "Choose a delivery area.", valueKobo);
+    return buildDeliveryScreen(state.merchantId, session, "Choose a delivery area.", valueKobo);
   }
   const isPickup = isPickupZone(zone.name);
   const address = str(payload, "address").trim();
   if (!isPickup && address.length < 5) {
     return buildDeliveryScreen(
       state.merchantId,
-      session.waId,
+      session,
       "Enter the delivery address (house number, street, landmark).",
       valueKobo
     );
   }
+
+  // A location shared while filling this form is for this order, so the store
+  // gets it with the address. An older one may be somewhere else.
+  const orderPin =
+    !isPickup && pin && customer!.lastLocationAt! >= session.createdAt ? pin : null;
 
   const subtotalKobo = valueKobo;
   const totalKobo = subtotalKobo + zone.feeKobo;
@@ -1146,8 +1271,8 @@ async function handleDelivery(
     ...state,
     deliveryZoneId: zone.id,
     deliveryZoneName: zone.name,
-    deliveryLatitude: null,
-    deliveryLongitude: null,
+    deliveryLatitude: orderPin?.latitude ?? null,
+    deliveryLongitude: orderPin?.longitude ?? null,
     deliveryDistanceKm: null,
     address: isPickup ? address || "Store pickup" : address,
     subtotalKobo,
@@ -1163,11 +1288,32 @@ async function handleDelivery(
 
 // ---- Entry point -----------------------------------------------------------
 
+/** Drops the fields the older published form doesn't declare. */
+export function fitToForm(
+  session: WhatsAppFlowSession | null,
+  response: FlowScreenResponse
+): FlowScreenResponse {
+  if (session && readFlowState(session).current) return response;
+  const data = { ...response.data };
+  if (response.screen === "START") return { screen: "START", data: {} };
+  if (response.screen === "ONBOARDING") delete data.heading;
+  if (response.screen === "DELIVERY") {
+    for (const key of Object.keys(NO_LOCATION_LINK)) delete data[key];
+  }
+  return { screen: response.screen, data };
+}
+
+export async function resolveFlowScreen(
+  input: Parameters<typeof nextScreen>[0]
+): Promise<FlowScreenResponse> {
+  return fitToForm(input.session, await nextScreen(input));
+}
+
 /**
  * Advances the Flow by one screen. `action` is Meta's data_exchange action
  * (INIT / data_exchange / BACK); `screen` is the screen the request came from.
  */
-export async function resolveFlowScreen(input: {
+async function nextScreen(input: {
   action: string;
   screen?: string;
   data?: Record<string, unknown>;
@@ -1181,9 +1327,8 @@ export async function resolveFlowScreen(input: {
   if (input.action === "INIT") {
     // Meta requires the INIT response to be the flow's ENTRY screen (START).
     // Returning any other screen here makes the client reject it ("Something
-    // went wrong") and retry INIT. START is static, so an empty data payload is
-    // correct; the customer picks Search/Marketplace and advances from there.
-    return { screen: "START", data: {} };
+    // went wrong") and retry INIT.
+    return buildStartScreen(state);
   }
 
   if (input.action === "data_exchange" || input.action === "BACK") {
@@ -1201,9 +1346,9 @@ export async function resolveFlowScreen(input: {
       case "REVIEW":
         return handleReview(input.session, input.flowToken);
       default:
-        return buildSearchScreen();
+        return buildSearchScreen({ businessId: state.businessId });
     }
   }
 
-  return buildSearchScreen();
+  return buildSearchScreen({ businessId: state.businessId });
 }

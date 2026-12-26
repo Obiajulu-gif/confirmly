@@ -5,6 +5,7 @@ import { getSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { isDemoMode } from "@/lib/env";
 import { getDashboardScope } from "@/lib/business/scope";
+import { InstallAppLink } from "@/components/install-app";
 import { ConfirmlyLogo } from "@/components/logo";
 import { logoutAction } from "@/app/(auth)/login/actions";
 import { NavLinks } from "./nav-links";
@@ -46,6 +47,8 @@ export default async function DashboardLayout({
   );
 
   const signOut = (
+    <>
+    <InstallAppLink />
     <form action={logoutAction}>
       <button
         type="submit"
@@ -60,6 +63,7 @@ export default async function DashboardLayout({
         </span>
       </button>
     </form>
+    </>
   );
 
   return (

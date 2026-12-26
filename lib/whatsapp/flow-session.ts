@@ -34,6 +34,13 @@ export interface FlowCartItem {
 /** Accumulated, server-resolved selections. Never populated from client echoes. */
 export interface FlowOrderState {
   entryPoint?: "search" | "marketplace";
+  /** True on the current form; the older shared form lacks its newer fields. */
+  current?: boolean;
+  /** Set on a business's own number: the form then shows only its stores. */
+  businessId?: string;
+  businessName?: string;
+  /** Graph id of the number the form was sent from; null = shared number. */
+  senderPhoneNumberId?: string | null;
   merchantId?: string;
   storeName?: string;
   /** First-time onboarding capture (applied to the Customer at order time). */

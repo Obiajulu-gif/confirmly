@@ -483,6 +483,21 @@ model WhatsAppFlowSession {
   @@index([expiresAt])
 }
 
+/**
+ * The order form installed on one WhatsApp number. Meta ties a form to the
+ * account that owns the number, so each merchant number needs its own copy.
+ */
+model WhatsAppNumberFlow {
+  phoneNumberId String   @id
+  flowId        String?
+  /** Hash of the form that was published; a new form is installed when it changes. */
+  version       String
+  published     Boolean  @default(false)
+  error         String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+}
+
 model Product {
   id                 String              @id @default(cuid())
   merchantId         String
@@ -579,6 +594,11 @@ model Customer {
   lastLongitude     Float?
   lastLocationLabel String?
   lastLocationAt    DateTime?
+  /**
+   * The WhatsApp number (Graph id) this customer last used with the store, so
+   * receipts and updates come from the same chat. Null = shared number.
+   */
+  waPhoneNumberId   String?
   optedIn           Boolean   @default(true)
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
@@ -1045,6 +1065,8 @@ model Business {
   waConnectedAt      DateTime?
   /** Provisioned-number provider when the business had no number of its own. */
   waNumberProvider   String?
+  /** Greeting customers see when a chat starts. Null = the default wording. */
+  waWelcomeMessage   String?
 
   memberships   BusinessMembership[]
   branches      Merchant[]

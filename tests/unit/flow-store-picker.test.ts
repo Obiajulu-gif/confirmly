@@ -84,6 +84,38 @@ describe("native WhatsApp store picker", () => {
     expect((response.data.empty_message as string).length).toBeGreaterThan(0);
   });
 
+  it("greets as the store on the new form and skips the store list", async () => {
+    const own = {
+      ...session,
+      state: { current: true, businessId: "biz", merchantId: "store-ada", storeName: "Ada Kitchen" },
+    } as unknown as WhatsAppFlowSession;
+    const step = (action: string, screen: string) =>
+      resolveFlowScreen({ action, screen, data: {}, session: own, flowToken: "t" });
+
+    const start = await step("INIT", "");
+    expect(start.data).toMatchObject({ heading: "Welcome to Ada Kitchen", show_logo: true });
+    const declared = flowJson.screens.find((screen) => screen.id === "START")!.data!;
+    expect(Object.keys(start.data).sort()).toEqual(Object.keys(declared).sort());
+
+    prisma.product.findMany.mockResolvedValue([
+      { id: "p-rice", name: "Jollof rice", category: "Meals", priceKobo: 150000 },
+    ]);
+    expect((await step("data_exchange", "START")).screen).toBe("SHOP");
+  });
+
+  it("lists only the business's own stores, and sends the older form nothing new", async () => {
+    const state = { current: true, businessId: "biz", businessName: "Ada" };
+    await resolveFlowScreen({
+      action: "data_exchange", screen: "START", data: {}, flowToken: "t",
+      session: { ...session, state } as unknown as WhatsAppFlowSession,
+    });
+    expect(prisma.merchant.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ businessId: "biz" }) })
+    );
+    const older = await resolveFlowScreen({ action: "INIT", screen: "", data: {}, session, flowToken: "t" });
+    expect(older).toEqual({ screen: "START", data: {} });
+  });
+
   it("recovers SEARCH with an empty list and the error message", async () => {
     const response = recoveryScreen("SEARCH", "Sorry, something went wrong. Please try again.");
     expect(response.data.has_stores).toBe(false);
@@ -157,7 +189,7 @@ describe("native WhatsApp store picker", () => {
       const response = recoveryScreen(id, "Please try again.");
       const screen = flowJson.screens.find((screen) => screen.id === id)!;
       expect(response.screen).toBe(id);
-      const schema = (screen.data ?? {}) as Record<string, { type: string }>;
+      const schema = (screen.data ?? {}) as unknown as Record<string, { type: string }>;
       expect(Object.keys(response.data).sort()).toEqual(Object.keys(schema).sort());
       for (const [key, field] of Object.entries(schema)) {
         if (field.type === "array") expect(Array.isArray(response.data[key])).toBe(true);

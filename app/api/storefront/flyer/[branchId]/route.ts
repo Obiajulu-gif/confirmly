@@ -5,7 +5,7 @@ import { logger } from "@/lib/logger";
 import { renderStoreFlyer } from "@/lib/flyers/store-flyer";
 import { buildWaLink } from "@/lib/orders/onboarding";
 import { getStoreLogoAsset } from "@/lib/store-logo";
-import { resolveWhatsAppPublicNumber } from "@/lib/whatsapp/client";
+import { OWN_NUMBER_SELECT, publicNumberFor } from "@/lib/whatsapp/credentials";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,13 +32,13 @@ export async function GET(request: Request, context: Context) {
 
   const branch = await prisma.merchant.findUnique({
     where: { id: branchId },
-    select: { name: true, storeCode: true },
+    select: { name: true, storeCode: true, business: { select: OWN_NUMBER_SELECT } },
   });
   if (!branch) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   try {
     const [digits, logo] = await Promise.all([
-      resolveWhatsAppPublicNumber().catch(() => null),
+      publicNumberFor(branch.business),
       getStoreLogoAsset(branchId).catch(() => null),
     ]);
     const png = await renderStoreFlyer({

@@ -2,7 +2,14 @@ import "server-only";
 import { prisma } from "@/lib/db";
 import { decryptString } from "@/lib/crypto";
 import { logger } from "@/lib/logger";
-import type { WaCreds } from "@/lib/whatsapp/context";
+import {
+  currentWaCreds,
+  runWithWaCreds,
+  senderIsBound,
+  storeScope,
+  type WaCreds,
+} from "@/lib/whatsapp/context";
+import { resolveWhatsAppPublicNumber } from "@/lib/whatsapp/client";
 
 /**
  * Resolves per-business WhatsApp sender credentials. Returns null when the
@@ -69,21 +76,69 @@ export async function resolveWaCredsByPhoneNumberId(
   }
 }
 
-/** Creds for a specific business (outbound: order updates, receipts, nudges). */
-export async function resolveWaCredsByBusinessId(
-  businessId: string | null | undefined
-): Promise<WaCreds | null> {
-  if (!businessId) return null;
+/**
+ * Sends to a customer from the number they last used with this store. Inside a
+ * webhook the sender is already chosen; everywhere else (payments, dashboard,
+ * crons) it is looked up here.
+ */
+export async function withCustomerSender<T>(
+  merchantId: string,
+  waId: string,
+  fn: () => Promise<T>
+): Promise<T> {
+  if (senderIsBound()) return fn();
+  const customer = await prisma.customer.findUnique({
+    where: { merchantId_waId: { merchantId, waId } },
+    select: { waPhoneNumberId: true },
+  });
+  const creds = await resolveWaCredsByPhoneNumberId(customer?.waPhoneNumberId);
+  return runWithWaCreds(creds, fn);
+}
+
+/** Remembers which number a customer just wrote to. Best-effort. */
+export async function rememberCustomerNumber(waId: string): Promise<void> {
+  const creds = currentWaCreds();
   try {
-    const row = await prisma.business.findUnique({
-      where: { id: businessId },
-      select: SELECT,
+    if (creds?.businessId) {
+      await prisma.customer.updateMany({
+        where: { waId, merchant: { businessId: creds.businessId } },
+        data: { waPhoneNumberId: creds.phoneNumberId },
+      });
+      return;
+    }
+    const session = await prisma.waSession.findUnique({ where: { waId } });
+    if (!session?.activeMerchantId) return;
+    await prisma.customer.updateMany({
+      where: { waId, merchantId: session.activeMerchantId },
+      data: { waPhoneNumberId: null },
     });
-    return toCreds(row);
   } catch (err) {
-    logger.warn("resolveWaCredsByBusinessId failed; using shared number", {
+    logger.warn("could not remember the customer's WhatsApp number", {
       reason: err instanceof Error ? err.message : "unknown",
     });
-    return null;
   }
+}
+
+/** The business's only open store, when this chat is on its own number. */
+export async function onlyStoreOnThisNumber() {
+  if (!currentWaCreds()?.businessId) return null;
+  const stores = await prisma.merchant.findMany({
+    where: storeScope(),
+    take: 2,
+    select: { id: true, name: true, category: true, storeCode: true },
+  });
+  return stores.length === 1 ? stores[0]! : null;
+}
+
+export const OWN_NUMBER_SELECT = { waStatus: true, waDisplayNumber: true } as const;
+
+/** The number customers should message: the business's own, else the shared one. */
+export async function publicNumberFor(
+  business: { waStatus: string; waDisplayNumber: string | null } | null | undefined
+): Promise<string | null> {
+  const own =
+    business?.waStatus === "connected"
+      ? (business.waDisplayNumber ?? "").replace(/\D/g, "")
+      : "";
+  return own.length >= 7 ? own : resolveWhatsAppPublicNumber().catch(() => null);
 }

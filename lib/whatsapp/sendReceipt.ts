@@ -6,6 +6,7 @@ import { randomCode } from "@/lib/references";
 import { formatCurrency } from "@/lib/receipts/formatReceiptData";
 import { issueAndGenerateReceipt, receiptUrl } from "@/lib/receipts";
 import { sendText, sendImageByUrl } from "@/lib/whatsapp/client";
+import { withCustomerSender } from "@/lib/whatsapp/credentials";
 import { normalizeWhatsAppNumber } from "@/lib/orders/onboarding";
 
 export interface SendReceiptInput {
@@ -117,6 +118,9 @@ export async function sendReceiptViaWhatsApp(
     currency: order.merchant.currency,
   });
 
+  const fromCustomersChat = <T>(send: () => Promise<T>) =>
+    withCustomerSender(order.merchantId, order.customer.waId, send);
+
   let providerMessageId: string;
 
   try {
@@ -132,10 +136,9 @@ export async function sendReceiptViaWhatsApp(
 
       if (isPublicHttps) {
         try {
-          const sendResult = await sendImageByUrl(to, {
-            imageUrl: receipt.imageUrl!,
-            caption: messageText,
-          });
+          const sendResult = await fromCustomersChat(() =>
+            sendImageByUrl(to, { imageUrl: receipt.imageUrl!, caption: messageText })
+          );
           providerMessageId = sendResult.providerMessageId;
         } catch (imageErr) {
           logger.warn("WhatsApp image delivery failed, falling back to text with receipt link", {
@@ -143,16 +146,33 @@ export async function sendReceiptViaWhatsApp(
             error: imageErr instanceof Error ? imageErr.message : "unknown",
           });
           const textWithLink = `${messageText}\n\nView receipt: ${receiptUrl(receipt.token)}`;
-          const fallbackResult = await sendText(to, textWithLink);
+          const fallbackResult = await fromCustomersChat(() => sendText(to, textWithLink));
           providerMessageId = fallbackResult.providerMessageId;
         }
       } else {
         // Fallback for non-public HTTPS (e.g. dev/staging): send message text with receipt link
         const textWithLink = `${messageText}\n\nView receipt: ${receiptUrl(receipt.token)}`;
-        const sendResult = await sendText(to, textWithLink);
+        const sendResult = await fromCustomersChat(() => sendText(to, textWithLink));
         providerMessageId = sendResult.providerMessageId;
       }
     }
+
+    // Recorded like any other message, so a later "failed" from Meta shows up
+    // in the chat instead of disappearing.
+    await prisma.whatsAppMessage
+      .create({
+        data: {
+          providerMessageId,
+          merchantId: order.merchantId,
+          customerId: order.customerId,
+          conversationId: order.conversationId,
+          direction: "OUTBOUND",
+          type: receipt.imageUrl ? "IMAGE" : "TEXT",
+          textBody: messageText,
+          status: isDemoMode() ? "SENT" : "QUEUED",
+        },
+      })
+      .catch(() => undefined);
 
     // Update receipt status
     await prisma.receipt.update({

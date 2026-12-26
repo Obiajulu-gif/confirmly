@@ -25,6 +25,7 @@ export const BIZ_AUDIT = {
   PRODUCT_CREATED: "PRODUCT_CREATED",
   PRODUCT_UPDATED: "PRODUCT_UPDATED",
   STOCK_UPDATED: "STOCK_UPDATED",
+  NAME_CHANGED: "NAME_CHANGED",
 } as const;
 
 /** Records a business audit event. Never store secrets or full account numbers. */

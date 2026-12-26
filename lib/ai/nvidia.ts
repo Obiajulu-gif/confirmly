@@ -19,6 +19,9 @@ import { fallbackExtract } from "@/lib/ai/fallback";
 const TIMEOUT_MS = 20_000;
 const TRANSIENT_RETRIES = 2;
 
+/** Without this the model spends all its tokens thinking and returns no JSON. */
+const NO_THINKING = { chat_template_kwargs: { enable_thinking: false } };
+
 interface ChatMessage {
   role: "system" | "user";
   content: string;
@@ -44,6 +47,7 @@ async function chatCompletion(messages: ChatMessage[]): Promise<string> {
           messages,
           temperature: 0.15,
           max_tokens: 1024,
+          ...NO_THINKING,
           stream: false,
         }),
         signal: AbortSignal.timeout(TIMEOUT_MS),
@@ -151,13 +155,26 @@ function tryParse(raw: string): OrderIntent | null {
   }
 }
 
-/** Lightweight connectivity check for the settings/health page. */
+/**
+ * Asks the configured model for one word. Listing models is not enough: the key
+ * stays valid after NVIDIA retires the model, and orders silently lose the AI.
+ */
 export async function nvidiaHealthCheck(): Promise<boolean> {
   try {
     const e = requireEnv("NVIDIA_API_KEY");
-    const response = await fetch(`${e.NVIDIA_BASE_URL}/models`, {
-      headers: { Authorization: `Bearer ${e.NVIDIA_API_KEY}` },
-      signal: AbortSignal.timeout(8_000),
+    const response = await fetch(`${e.NVIDIA_BASE_URL}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${e.NVIDIA_API_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: e.NVIDIA_ORDER_MODEL,
+        messages: [{ role: "user", content: "Reply with OK" }],
+        max_tokens: 5,
+        ...NO_THINKING,
+      }),
+      signal: AbortSignal.timeout(15_000),
     });
     return response.ok;
   } catch {

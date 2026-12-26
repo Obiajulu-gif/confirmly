@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import { getMerchantSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
 import { Card } from "@/components/ui";
+import { InstallAppHelp } from "@/components/install-app";
+import { NameForm } from "./name-form";
 import { StoreLogoWidget } from "./settings-widgets";
 
 export const dynamic = "force-dynamic";
@@ -18,11 +20,13 @@ export default async function SettingsPage() {
 
   const merchant = await prisma.merchant.findUniqueOrThrow({
     where: { id: session.merchantId },
-    include: { logoAsset: { select: { id: true } } },
+    include: {
+      logoAsset: { select: { id: true } },
+      business: { select: { name: true, _count: { select: { branches: true } } } },
+    },
   });
 
   const profile: Array<[string, string, string?]> = [
-    ["Business name", merchant.name],
     ["Store code", merchant.storeCode, "font-mono"],
     ["Email", merchant.email],
     ["Currency", merchant.currency],
@@ -35,6 +39,16 @@ export default async function SettingsPage() {
       </h1>
 
       <div className="grid gap-6 lg:grid-cols-2">
+        <Card title="Name">
+          <NameForm
+            key={merchant.id}
+            storeName={merchant.name}
+            businessName={
+              (merchant.business?._count.branches ?? 0) > 1 ? merchant.business!.name : null
+            }
+          />
+        </Card>
+
         <Card title="Store profile">
           <dl className="space-y-3 text-sm">
             {profile.map(([label, value, cls]) => (
@@ -51,6 +65,10 @@ export default async function SettingsPage() {
             merchantId={merchant.id}
             hasLogo={merchant.logoAsset !== null}
           />
+        </Card>
+
+        <Card title="Confirmly on your phone">
+          <InstallAppHelp />
         </Card>
       </div>
     </div>

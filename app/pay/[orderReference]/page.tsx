@@ -9,7 +9,8 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { prisma } from "@/lib/db";
-import { env, isDemoMode } from "@/lib/env";
+import { isDemoMode } from "@/lib/env";
+import { OWN_NUMBER_SELECT, publicNumberFor } from "@/lib/whatsapp/credentials";
 import { formatNaira } from "@/lib/money";
 import {
   CheckoutBlockedError,
@@ -26,7 +27,7 @@ import { refreshPaymentStatusAction } from "../actions";
 const ORDER_INCLUDE = {
   items: true,
   payment: true,
-  merchant: true,
+  merchant: { include: { business: { select: OWN_NUMBER_SELECT } } },
   receipt: true,
 } as const;
 
@@ -163,13 +164,8 @@ export default async function PayPage({
     expiresOn?: string;
   } | null;
 
-  let waLink: string | null = null;
-  try {
-    const waNumber = env().WHATSAPP_PUBLIC_NUMBER?.replace(/\D/g, "");
-    waLink = waNumber ? `https://wa.me/${waNumber}` : null;
-  } catch {
-    waLink = null;
-  }
+  const waNumber = await publicNumberFor(order.merchant.business);
+  const waLink = waNumber ? `https://wa.me/${waNumber}` : null;
 
   return (
     <div className="mx-auto flex min-h-screen w-full max-w-lg flex-col px-4 py-8">

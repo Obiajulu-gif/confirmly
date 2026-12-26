@@ -59,7 +59,7 @@ export function StoreLocationForm({
       ) : null}
       {state.ok ? (
         <p className="text-sm text-emerald-700" role="status">
-          Store location saved.
+          Store location saved. {state.note}
         </p>
       ) : null}
       <Button type="submit" disabled={pending}>

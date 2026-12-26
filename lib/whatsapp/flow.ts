@@ -5,66 +5,105 @@ import { prisma } from "@/lib/db";
 import { isDistancePricingEnabled, recentPin } from "@/lib/orders/distance-delivery";
 import { giglConfigured } from "@/lib/gigl/client";
 import { sendFlow, sendLocationRequest } from "@/lib/whatsapp/client";
+import { currentWaCreds } from "@/lib/whatsapp/context";
+import { listEligibleStores } from "@/lib/whatsapp/flow-screens";
 import { createFlowSession } from "@/lib/whatsapp/flow-session";
+import { flowForThisNumber } from "@/lib/whatsapp/number-flow";
 
 /** Public banner shown as the Flow launch card header (see public/whatsapp/). */
 function orderBannerUrl(): string {
   return `${appUrl().replace(/\/$/, "")}/whatsapp/order-banner.jpg`;
 }
 
+/** What the launch card says. The merchant's own greeting wins. */
+export function launchCardText(input: {
+  name?: string | null;
+  welcome?: string | null;
+  ownNumber: boolean;
+}): string {
+  if (!input.name) {
+    return (
+      "🛍️ *Shop on WhatsApp*\n\nOrder from local stores without leaving the chat. " +
+      "Search for a shop or browse the marketplace, pick your items, and pay — all in one place."
+    );
+  }
+  const greeting =
+    input.welcome?.trim() ||
+    `Welcome to *${input.name}*! 👋\n\nTap *Shop now* to see what we have, order and pay, all in this chat.`;
+  return input.ownNumber ? greeting : `${greeting}\n\n_Reply "stores" to see other shops._`;
+}
+
 /**
- * Launches the native ordering Flow when it is configured, minting a stored
+ * Launches the native ordering Flow when this number has one, minting a stored
  * session so the data-exchange endpoint can validate the flow_token. Returns
- * false — without sending anything — when the Flow is disabled, unconfigured,
- * or every send attempt fails, so callers fall back to the interactive-list
- * experience in commerce-menu.ts. It never reports success it did not have.
+ * false — without sending anything — when the Flow is disabled, unavailable,
+ * or the send fails, so callers fall back to the interactive-list experience
+ * in commerce-menu.ts. It never reports success it did not have.
  *
- * When `store` is supplied the Flow opens with `flow_action: "data_exchange"`,
- * so the endpoint serves the store's catalogue (SHOP) on the initial INIT
- * request — this both keeps the launch message tiny (the catalogue carries
- * Base64 images) and skips the global Search/Marketplace step. WhatsApp rejects
- * a `navigate` launch to a mid-flow screen (error 131009), which is why the
- * heavy SHOP data must NOT be embedded in the message. If that send fails we
- * fall back to a plain `navigate` launch on START before giving up.
+ * The Flow opens with `flow_action: "data_exchange"`: Meta rejects a
+ * `navigate` launch (error 131009), and this keeps the launch message tiny
+ * because the endpoint serves the first screen on the INIT request.
  */
 export async function maybeSendOrderFlow(
   waId: string,
   store?: { merchantId: string; storeName: string } | null
 ): Promise<boolean> {
-  const settings = env();
-  if (!settings.WHATSAPP_FLOW_ENABLED || !settings.WHATSAPP_ORDER_FLOW_ID) {
-    return false;
-  }
-  const flowId = settings.WHATSAPP_ORDER_FLOW_ID;
-  const banner = orderBannerUrl();
+  if (!env().WHATSAPP_FLOW_ENABLED) return false;
+  const businessId = currentWaCreds()?.businessId;
 
-  // Launch with `data_exchange`: Meta ACCEPTS this send (a `navigate` launch to
-  // START — or any screen — is rejected with 131009), then opens the flow and
-  // calls our endpoint with an INIT request. The endpoint answers INIT with the
-  // store-list screen (see resolveFlowScreen), and the flow advances from there.
   try {
+    let merchantId = store?.merchantId;
+    if (businessId && !merchantId) {
+      // On a business's own number there is nothing to choose with one store.
+      const stores = await listEligibleStores(businessId);
+      if (!stores.length) return false;
+      if (stores.length === 1) merchantId = stores[0]!.id;
+    }
+    const flow = await flowForThisNumber();
+    if (!flow) return false;
+
+    const businessFields = { select: { name: true, waWelcomeMessage: true } } as const;
+    const merchant = merchantId
+      ? await prisma.merchant.findUnique({
+          where: { id: merchantId },
+          select: { name: true, logoUrl: true, business: businessFields },
+        })
+      : null;
+    const business =
+      merchant?.business ??
+      (businessId
+        ? await prisma.business.findUnique({ where: { id: businessId }, ...businessFields })
+        : null);
+    const name = merchant?.name ?? business?.name;
+
     const { token } = await createFlowSession({
       waId,
-      ...(store
-        ? {
-            merchantId: store.merchantId,
-            state: { merchantId: store.merchantId, storeName: store.storeName },
-          }
-        : {}),
+      merchantId: merchant ? merchantId : null,
+      state: {
+        ...(flow.current ? { current: true } : {}),
+        ...(businessId ? { businessId, businessName: business?.name } : {}),
+        ...(merchant ? { merchantId, storeName: merchant.name } : {}),
+        senderPhoneNumberId: currentWaCreds()?.phoneNumberId ?? null,
+      },
     });
     await sendFlow(waId, {
-      flowId,
+      flowId: flow.flowId,
       flowToken: token,
-      headerImageUrl: banner,
-      bodyText:
-        "🛍️ *Shop on WhatsApp*\n\nOrder from local stores without leaving the chat. " +
-        "Search for a shop or browse the marketplace, pick your items, and pay — all in one place.",
+      headerImageUrl: merchant?.logoUrl?.startsWith("https://")
+        ? merchant.logoUrl
+        : orderBannerUrl(),
+      bodyText: launchCardText({
+        name,
+        welcome: business?.waWelcomeMessage,
+        ownNumber: Boolean(businessId),
+      }),
       cta: "Shop now",
       footerText: "Powered by Confirmly",
       flowAction: "data_exchange",
     });
-    logger.info("whatsapp order Flow launched", { waId, store: Boolean(store) });
-    if (store) await maybeAskForLocation(waId, store.merchantId);
+    logger.info("whatsapp order Flow launched", { waId, store: Boolean(merchant) });
+    // The current form asks for the location itself.
+    if (merchantId && !flow.current) await maybeAskForLocation(waId, merchantId);
     return true;
   } catch (error) {
     logger.warn("whatsapp order Flow send failed; using interactive fallback", {
@@ -75,7 +114,7 @@ export async function maybeSendOrderFlow(
 }
 
 /**
- * The order form can't request a location pin itself, so when the store can
+ * The older order form can't ask for a location, so when the store can
  * price delivery to a pin — distance-based delivery, or the GIG Logistics
  * courier (store has coordinates + GIGL configured) — and we have no recent
  * pin for this customer, offer WhatsApp's native "Send location" button next

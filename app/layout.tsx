@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
 import Script from "next/script";
 import "./globals.css";
@@ -69,6 +69,7 @@ const googleSiteVerification =
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   applicationName: "Confirmly",
+  appleWebApp: { capable: true, title: "Confirmly" },
   title: {
     default: siteTitle,
     template: "%s · Confirmly",
@@ -128,6 +129,8 @@ export const metadata: Metadata = {
     : undefined,
 };
 
+
+export const viewport: Viewport = { themeColor: "#ffffff" };
 
 export default function RootLayout({
   children,

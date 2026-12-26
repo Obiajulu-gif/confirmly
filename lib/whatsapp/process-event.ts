@@ -7,6 +7,7 @@ import { preprocessCommerceMessage } from "@/lib/whatsapp/commerce-menu";
 import { processInboundMessage } from "@/lib/orders/engine";
 import { sendTypingIndicator } from "@/lib/whatsapp/client";
 import { runWithWaCreds, type WaCreds } from "@/lib/whatsapp/context";
+import { rememberCustomerNumber } from "@/lib/whatsapp/credentials";
 
 type ParsedWebhook = ReturnType<typeof parseWebhookPayload>;
 
@@ -25,10 +26,7 @@ export async function runWebhookProcessing(
   bizCreds: WaCreds | null,
   shouldProcess: (providerMessageId: string) => boolean
 ): Promise<void> {
-  const run = <T,>(fn: () => T): T =>
-    bizCreds ? runWithWaCreds(bizCreds, fn) : fn();
-
-  await run(async () => {
+  await runWithWaCreds(bizCreds, async () => {
     for (const message of webhook.messages) {
       if (!shouldProcess(message.providerMessageId)) continue;
       const key = webhookEventKey("wa", ["msg", message.providerMessageId]);
@@ -62,6 +60,8 @@ export async function runWebhookProcessing(
           },
         });
       }
+      // Afterwards, because the message itself may have created the customer.
+      await rememberCustomerNumber(message.from);
     }
 
     for (const status of webhook.statuses) {
