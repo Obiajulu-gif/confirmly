@@ -3,7 +3,7 @@ import QRCode from "qrcode";
 import { prisma } from "@/lib/db";
 import { getDashboardScope } from "@/lib/business/scope";
 import { buildWaLink } from "@/lib/orders/onboarding";
-import { resolveWhatsAppPublicNumber } from "@/lib/whatsapp/client";
+import { resolveStoreNumber } from "@/lib/whatsapp/store-number";
 import { Card, EmptyState } from "@/components/ui";
 import {
   StorefrontCard,
@@ -18,7 +18,7 @@ export default async function StorefrontPage() {
   const scope = await getDashboardScope();
   if (!scope) redirect("/onboarding");
 
-  const digits = await resolveWhatsAppPublicNumber().catch(() => null);
+  const { digits } = await resolveStoreNumber(scope.session.businessId);
 
   const branches = await prisma.merchant.findMany({
     where: { id: { in: scope.branchIds } },

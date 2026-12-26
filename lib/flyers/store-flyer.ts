@@ -18,7 +18,7 @@ import { fitTextWithFont, getReceiptFonts, measureText, renderTextPath } from "@
 export const FLYER_WIDTH = 1080;
 export const FLYER_HEIGHT = 1350;
 
-/** Printed on every flyer, exactly as supplied by the Confirmly team. */
+/** Exactly as supplied by the Confirmly team. */
 export const CONFIRMLY_CONTACT = {
   website: "confirmliy.com",
   phone: "07044860938",
@@ -39,6 +39,8 @@ export interface StoreFlyerInput {
   waLink: string | null;
   /** Human-readable WhatsApp number for "send START CODE to …". */
   whatsappNumber: string | null;
+  /** The number is the store's own, so Confirmly's phone is left off. */
+  ownNumber?: boolean;
 }
 
 function initialsOf(name: string): string {
@@ -160,7 +162,12 @@ export async function renderStoreFlyer(input: StoreFlyerInput): Promise<Buffer> 
   parts.push(`<rect x="0" y="${footerY}" width="${W}" height="150" fill="${NIGHT}"/>`);
   parts.push(`<rect x="0" y="${footerY}" width="${W}" height="6" fill="${BRAND}"/>`);
   parts.push(renderTextPath(semiBold, "Payments verified by Confirmly", W / 2, footerY + 58, 26, "middle", "#8ee6cf"));
-  const contacts = `${CONFIRMLY_CONTACT.website}   ·   ${CONFIRMLY_CONTACT.phone}   ·   ${CONFIRMLY_CONTACT.email}`;
+  // One phone number per flyer: customers must not order on the wrong one.
+  const contacts = [
+    CONFIRMLY_CONTACT.website,
+    ...(input.ownNumber ? [] : [CONFIRMLY_CONTACT.phone]),
+    CONFIRMLY_CONTACT.email,
+  ].join("   ·   ");
   parts.push(centredText(contacts, semiBold, footerY + 106, 30, 980, "#ffffff", 20).svg);
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">${parts.join("")}</svg>`;

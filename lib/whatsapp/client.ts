@@ -62,7 +62,9 @@ export async function resolveWhatsAppPublicNumber(): Promise<string | null> {
     const digits = bound.displayNumber.replace(/\D/g, "");
     if (digits.length >= 7) return digits;
   }
-  const configured = (env().WHATSAPP_PUBLIC_NUMBER ?? "").replace(/\D/g, "");
+  // The configured number is the shared one, so it never stands in for a
+  // business's own: ask Meta for that instead.
+  const configured = bound ? "" : (env().WHATSAPP_PUBLIC_NUMBER ?? "").replace(/\D/g, "");
   if (configured.length >= 7) return configured;
 
   try {

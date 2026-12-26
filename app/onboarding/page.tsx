@@ -14,6 +14,7 @@ import { env } from "@/lib/env";
 import { getBusinessSession } from "@/lib/authz/business-access";
 import { getSettlementBanks } from "@/lib/payments/gateway";
 import type { Bank } from "@/lib/payments/types";
+import { resolveStoreNumber } from "@/lib/whatsapp/store-number";
 import { embeddedSignupConfigured } from "@/lib/whatsapp/embedded-signup";
 import { CONNECT_OPEN_TO_ALL } from "@/lib/whatsapp/signup-events";
 import { ConfirmlyLogo } from "@/components/logo";
@@ -112,7 +113,8 @@ export default async function OnboardingPage() {
       : null;
   const ownerName = splitName(owner?.name ?? "");
   const profile = merchant?.paymentProfiles[0] ?? null;
-  const waNumber = env().WHATSAPP_PUBLIC_NUMBER?.replace(/\D/g, "") ?? "";
+  const waNumber =
+    step === "store" && merchant ? (await resolveStoreNumber(merchant.businessId)).digits : null;
   const waLink =
     merchant && waNumber
       ? `https://wa.me/${waNumber}?text=${encodeURIComponent(`START ${merchant.storeCode}`)}`

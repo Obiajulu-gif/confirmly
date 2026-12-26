@@ -68,7 +68,7 @@ export function StoreFlyerCard({
         />
         <div className="min-w-0 space-y-4">
           <p className="text-sm text-ink-700">
-            Has your store name, logo and QR code. Post it on WhatsApp Status or social media,
+            Has your store name, logo, WhatsApp number and QR code. Post it on WhatsApp Status or social media,
             or print it.
           </p>
           <p className="text-xs text-ink-500">

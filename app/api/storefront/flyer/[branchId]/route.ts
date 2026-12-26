@@ -5,7 +5,7 @@ import { logger } from "@/lib/logger";
 import { renderStoreFlyer } from "@/lib/flyers/store-flyer";
 import { buildWaLink } from "@/lib/orders/onboarding";
 import { getStoreLogoAsset } from "@/lib/store-logo";
-import { resolveWhatsAppPublicNumber } from "@/lib/whatsapp/client";
+import { resolveStoreNumber } from "@/lib/whatsapp/store-number";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -14,8 +14,9 @@ type Context = { params: Promise<{ branchId: string }> };
 
 /** "2347044860938" → "0704 486 0938"; other formats are left readable. */
 function localNumber(digits: string): string {
-  const local = digits.startsWith("234") && digits.length === 13 ? `0${digits.slice(3)}` : digits;
-  return local.length === 11 ? `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}` : `+${digits}`;
+  if (!digits.startsWith("234") || digits.length !== 13) return `+${digits}`;
+  const local = `0${digits.slice(3)}`;
+  return `${local.slice(0, 4)} ${local.slice(4, 7)} ${local.slice(7)}`;
 }
 
 /**
@@ -32,13 +33,13 @@ export async function GET(request: Request, context: Context) {
 
   const branch = await prisma.merchant.findUnique({
     where: { id: branchId },
-    select: { name: true, storeCode: true },
+    select: { name: true, storeCode: true, businessId: true },
   });
   if (!branch) return NextResponse.json({ error: "not_found" }, { status: 404 });
 
   try {
-    const [digits, logo] = await Promise.all([
-      resolveWhatsAppPublicNumber().catch(() => null),
+    const [{ digits, own }, logo] = await Promise.all([
+      resolveStoreNumber(branch.businessId),
       getStoreLogoAsset(branchId).catch(() => null),
     ]);
     const png = await renderStoreFlyer({
@@ -47,6 +48,7 @@ export async function GET(request: Request, context: Context) {
       logo: logo?.bytes ?? null,
       waLink: digits ? buildWaLink(branch.storeCode, digits) : null,
       whatsappNumber: digits ? localNumber(digits) : null,
+      ownNumber: own,
     });
 
     const download = new URL(request.url).searchParams.get("download") === "1";
