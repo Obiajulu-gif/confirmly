@@ -80,6 +80,7 @@ export function ProductForm({ product }: { product?: ProductInput }) {
   return (
     <form
       action={formAction}
+      data-product-editor
       className="mt-3 grid w-full gap-3 rounded-xl border border-ink-900/10 bg-surface p-4 sm:grid-cols-2"
     >
       {product ? <input type="hidden" name="id" value={product.id} /> : null}

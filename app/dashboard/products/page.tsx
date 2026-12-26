@@ -176,8 +176,9 @@ export default async function ProductsPage({
             {products.map((product) => (
               <li key={product.id} className="py-5">
                 {/* Phones: image, then details, then actions, stacked.
-                    sm+: image beside the details, actions on the right. */}
-                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+                    sm+: image beside the details, actions on the right.
+                    While editing: the form goes below, at full width. */}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:has-[[data-product-editor]]:flex-col sm:has-[[data-product-editor]]:items-stretch">
                   <div className="flex min-w-0 flex-1 flex-col gap-4 sm:flex-row">
                     {product.imageUrl ? (
                       // eslint-disable-next-line @next/next/no-img-element
